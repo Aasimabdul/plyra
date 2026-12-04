@@ -1,13 +1,19 @@
-# Veylo (formerly Mplayer)
+# Plyra
 
 **Every Frame. Your Way.**  
 A minimal, privacy-first media player project targeting Android, Windows, and Linux.
 
 > **Status:** The current `main` branch is still a browser-only HTML prototype. It does not yet provide native codec coverage, SMB/FTP browsing, UPnP discovery, or device casting. The product direction and native-engine plan are documented below; these features must not be presented as implemented until they are built and tested.
 
+## App identity
+
+- **Product name:** Plyra Player
+- **Android application ID:** `com.simbuild.plyra`
+- **Repository rename:** pending; the current GitHub repository URL remains `Aasimabdul/Mplayer` until the repository itself is renamed.
+
 ## Product direction
 
-Veylo combines a clean VLC-style media library, MX Player-style playback controls, and PLAYit-style web playback in a compact interface.
+Plyra combines a clean VLC-style media library, MX Player-style playback controls, and PLAYit-style web playback in a compact interface.
 
 - **Minimal library:** Videos, folders, recent items, search, resume playback.
 - **Player controls:** Tap-to-show controls, seeking, speed, embedded audio-track switching, external audio-file loading where supported, subtitle track selection, external subtitle loading, subtitle styling/sync, and gesture controls.
@@ -26,7 +32,7 @@ Keep the UI separate from playback and networking so the interface stays minimal
 
 ## Current prototype
 
-The current `index.html` provides a browser-only local-file player with basic controls. Browser codec and security limitations mean it is **not** yet the full Veylo app described above.
+The current `index.html` provides a browser-only local-file player with basic controls. Browser codec and security limitations mean it is **not** yet the full Plyra app described above.
 
 ## Run the prototype
 
