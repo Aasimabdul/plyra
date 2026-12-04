@@ -26,5 +26,6 @@
   <Spinner android:id="@+id/speedSpinner" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
   <Button android:id="@+id/networkButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Open URL"/>
   <Button android:id="@+id/addSubtitleButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Load subtitle"/>
+  <Button android:id="@+id/findSubtitleButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Find subs"/>
  </LinearLayout>
 </LinearLayout>
