@@ -17,6 +17,7 @@ import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import java.util.Locale
+import java.net.URLEncoder
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -69,6 +70,7 @@ class MainActivity : AppCompatActivity() {
         binding.audioButton.setOnClickListener { chooseAudioTrack() }
         binding.subtitleButton.setOnClickListener { chooseSubtitleTrack() }
         binding.addSubtitleButton.setOnClickListener { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain", "*/*")) }
+        binding.findSubtitleButton.setOnClickListener { findSubtitles() }
         binding.addAudioButton.setOnClickListener { audioPicker.launch(arrayOf("audio/*", "application/octet-stream")) }
         binding.networkButton.setOnClickListener { promptForStreamUrl() }
         binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -110,6 +112,34 @@ class MainActivity : AppCompatActivity() {
         binding.fileName.text = uri.lastPathSegment ?: "Media file"
         binding.emptyState.visibility = android.view.View.GONE
         player.play()
+    }
+
+
+    private fun findSubtitles() {
+        val rawName = currentUri?.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+        if (rawName != null) {
+            openSubtitleSearch(rawName)
+            return
+        }
+        val input = android.widget.EditText(this)
+        input.hint = "Movie or episode title"
+        val dialog = AlertDialog.Builder(this).setTitle("Find subtitles").setView(input)
+            .setPositiveButton("Search", null).setNegativeButton("Cancel", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val title = input.text.toString().trim()
+                if (title.isNotEmpty()) {
+                    dialog.dismiss()
+                    openSubtitleSearch(title)
+                } else input.error = "Enter a title"
+            }
+        }
+        dialog.show()
+    }
+
+    private fun openSubtitleSearch(title: String) {
+        val url = "https://www.opensubtitles.com/en/search-all/q/" + URLEncoder.encode(title, "UTF-8")
+        startActivity(Intent(this, WebActivity::class.java).putExtra("start_url", url))
     }
 
     private fun promptForStreamUrl() {
