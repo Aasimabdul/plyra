@@ -18,7 +18,7 @@
 - Open local files or direct network media URLs.
 - Play/pause, seeking, speed control, embedded audio/subtitle selection and external audio/subtitle attachment.
 - Web search opens the system browser.
-- A GitHub Actions workflow builds and uploads a Linux x86-64 archive.
+- A GitHub Actions workflow builds and uploads a Linux x86-64 archive; this is a runtime-dependent archive, not a self-contained installer.
 
 ## Not complete yet
 
