@@ -18,9 +18,11 @@ Use a bottom navigation bar on phone-sized layouts and a narrow sidebar on deskt
 
 ## Playback requirements
 
-- Native playback engine with hardware decoding where supported and software fallback.
+- Target containers/codecs include MKV, MP4, MOV/QuickTime, AVI, WebM, MPEG-TS and common audio formats; video codecs include H.264/AVC and H.265/HEVC, with 4K/UHD and high-bitrate playback where the platform, decoder, device thermals, and source permit. Treat codec/container combinations separately: an extension alone does not guarantee a playable file.
+- Native playback engine with hardware decoding where supported and software fallback. Prefer libVLC after validating the platform binaries, licensing, hardware-decoding paths, and packaging size.
 - File and stream playback, playlist/queue, resume position, chapter support where available, and skip controls.
-- Track selection for embedded audio and subtitles; external subtitle loading; subtitle size, color, outline/background, delay, and synchronization controls.
+- Track selection for embedded audio and subtitles; external audio-track loading (for example, matching audio files where supported); external subtitle loading; subtitle size, color, outline/background, delay, and synchronization controls.
+- Subtitle discovery/download: let users search by title or file hash through a configured subtitle provider, preview language/release metadata, choose a result, download and attach it to the current video. Show attribution/provider terms, handle rate limits and no-results/errors, and never silently download or execute arbitrary files. External subtitle downloads require network access and may require provider credentials/API access; do not claim universal availability.
 - Playback speed and audio delay; gesture controls must be discoverable and configurable.
 - Robust loading, unsupported-format, permission, authentication, and network-timeout states. Never claim a stream is playing until the engine reports playback.
 - Do not promise every codec unconditionally: support depends on the engine build, platform codecs, licensing, and the input stream.
@@ -45,6 +47,12 @@ Discover media servers on the local network, browse their content directories, a
 
 ### Network playback behavior
 Support cancellation, timeouts, reconnect, buffering status, and useful errors. Avoid logging credentials or full authenticated URLs. Do not write fake devices or demo results into production UI.
+
+## External audio and subtitle UX
+
+- Player menu entries: **Audio track**, **Add audio file**, **Subtitle track**, **Load subtitle**, **Download subtitles**, and **Subtitle sync**.
+- External audio is supported only for formats and synchronization modes the selected engine can reliably handle; test offset/sync, seeking, and duration mismatches.
+- Subtitle downloads should be opt-in and user initiated, with language selection and clear progress/errors. Preserve the original video file and save downloaded subtitle files separately unless the user explicitly chooses otherwise.
 
 ## Casting
 
