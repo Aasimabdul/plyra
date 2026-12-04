@@ -4,6 +4,7 @@
  android:background="#080B12" android:padding="12dp">
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingBottom="10dp">
   <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Plyra Player" android:textColor="#F2F6FC" android:textSize="23sp" android:textStyle="bold"/>
+  <Button android:id="@+id/webButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Web"/>
   <Button android:id="@+id/openButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Open video"/>
  </LinearLayout>
  <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="#000000">
