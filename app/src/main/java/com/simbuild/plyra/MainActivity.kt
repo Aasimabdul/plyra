@@ -36,6 +36,9 @@ class MainActivity : AppCompatActivity() {
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) addSubtitle(uri)
     }
+    private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) addExternalAudio(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +68,8 @@ class MainActivity : AppCompatActivity() {
         binding.audioButton.setOnClickListener { chooseAudioTrack() }
         binding.subtitleButton.setOnClickListener { chooseSubtitleTrack() }
         binding.addSubtitleButton.setOnClickListener { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain", "*/*")) }
+        binding.addAudioButton.setOnClickListener { audioPicker.launch(arrayOf("audio/*", "application/octet-stream")) }
+        binding.networkButton.setOnClickListener { promptForStreamUrl() }
         binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(seekBar: SeekBar) { seeking = true }
             override fun onStopTrackingTouch(seekBar: SeekBar) {
@@ -104,6 +109,22 @@ class MainActivity : AppCompatActivity() {
         binding.fileName.text = uri.lastPathSegment ?: "Media file"
         binding.emptyState.visibility = android.view.View.GONE
         player.play()
+    }
+
+    private fun promptForStreamUrl() {
+        val input = android.widget.EditText(this)
+        input.hint = "https://, rtsp://, ftp:// or smb:// URL"
+        input.setSingleLine(true)
+        AlertDialog.Builder(this).setTitle("Open network media").setView(input)
+            .setPositiveButton("Play") { _, _ ->
+                val raw = input.text.toString().trim()
+                if (raw.isNotEmpty()) openMedia(Uri.parse(raw))
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun addExternalAudio(uri: Uri) {
+        val added = player.addSlave(Media.Slave.Type.Audio, uri.toString(), true)
+        Toast.makeText(this, if (added) "External audio added" else "Could not add external audio", Toast.LENGTH_LONG).show()
     }
 
     private fun addSubtitle(uri: Uri) {
