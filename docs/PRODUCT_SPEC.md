@@ -1,4 +1,10 @@
-# Veylo Product & Engineering Specification
+# Plyra Product & Engineering Specification
+
+## App identity
+
+- Product name: **Plyra Player**
+- Android application ID: `com.simbuild.plyra`
+- GitHub repository rename is a separate repository-level action; this document does not change the repository URL.
 
 ## Product promise
 
