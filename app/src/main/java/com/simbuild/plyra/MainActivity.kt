@@ -124,12 +124,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addExternalAudio(uri: Uri) {
-        val added = player.addSlave(Media.Slave.Type.Audio, uri.toString(), true)
+        val added = player.addSlave(1, uri, true)
         Toast.makeText(this, if (added) "External audio added" else "Could not add external audio", Toast.LENGTH_LONG).show()
     }
 
     private fun addSubtitle(uri: Uri) {
-        val added = player.addSlave(Media.Slave.Type.Subtitle, uri.toString(), true)
+        val added = player.addSlave(0, uri, true)
         Toast.makeText(this, if (added) "Subtitle added" else "Could not add subtitle", Toast.LENGTH_LONG).show()
     }
 
