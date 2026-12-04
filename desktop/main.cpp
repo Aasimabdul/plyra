@@ -14,6 +14,8 @@
 #include <QUrl>
 #include <QTimer>
 #include <QMouseEvent>
+#include <QLineEdit>
+#include <QStringList>
 #include <vlc/vlc.h>
 
 class PlyraWindow final : public QMainWindow {
