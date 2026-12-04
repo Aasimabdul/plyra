@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080b12">
+<title>Mplayer — Video Player</title>
+<style>
+:root{color-scheme:dark;--bg:#080b12;--panel:#111722;--line:#273244;--muted:#91a0b5;--cyan:#39d9ff;--text:#f2f6fc}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#12243a 0,transparent 48%),var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+header{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(16px,4vw,54px);border-bottom:1px solid #ffffff12}
+.brand{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:750;letter-spacing:-.5px}.logo{width:38px;height:38px;display:grid;place-items:center;background:linear-gradient(135deg,#39d9ff,#3983ff);border-radius:12px;color:#06101b}.pill{font-size:12px;color:#a8b7c9;border:1px solid var(--line);padding:6px 10px;border-radius:999px}
+main{width:min(1120px,94vw);margin:34px auto 60px}.heading{display:flex;align-items:end;justify-content:space-between;gap:18px;margin-bottom:20px}.heading h1{font-size:clamp(25px,4vw,36px);line-height:1.1;letter-spacing:-1.2px;margin:0 0 8px}.heading p{margin:0;color:var(--muted)}
+button,.filebtn,select{font:inherit;color:var(--text);background:#192333;border:1px solid #344258;border-radius:11px;padding:10px 14px;cursor:pointer}button:hover,.filebtn:hover{border-color:var(--cyan)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}.primary{background:var(--cyan);color:#04111a;border-color:var(--cyan);font-weight:750}.primary:hover{background:#8beaff}
+.player{background:#000;border:1px solid #263245;border-radius:18px;overflow:hidden;box-shadow:0 24px 80px #0008;position:relative}.screen{aspect-ratio:16/9;display:grid;place-items:center;position:relative;background:#030508;max-height:68vh}.screen video{width:100%;height:100%;object-fit:contain;display:block}.welcome{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:22px;background:radial-gradient(ellipse at 50% 55%,#102136 0,transparent 65%);pointer-events:none}.welcome.hidden{display:none}.playmark{width:74px;height:74px;border-radius:24px;background:#39d9ff18;border:1px solid #39d9ff66;color:var(--cyan);display:grid;place-items:center;font-size:29px;margin-bottom:18px}.welcome h2{font-size:22px;margin:0 0 7px}.welcome p{color:var(--muted);margin:0;max-width:400px}.drop{border:1px dashed #43566d;border-radius:12px;padding:9px 15px;margin-top:18px;color:#b5c6da}
+.controls{padding:12px 16px 14px;background:linear-gradient(#0d121a,#111722)}.seek{width:100%;accent-color:var(--cyan);height:5px;cursor:pointer;margin:0 0 12px}.controlrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.iconbtn{min-width:38px;height:38px;padding:6px 10px}.time{font-size:12px;color:#b8c5d6;font-variant-numeric:tabular-nums;white-space:nowrap}.spacer{flex:1}.volume{width:86px;accent-color:var(--cyan)}select{padding:8px 10px;font-size:13px}.below{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:18px;margin-top:18px}.card{background:#101722;border:1px solid var(--line);border-radius:16px;padding:18px}.card h3{margin:0 0 12px;font-size:15px}.now{display:flex;gap:12px;align-items:center;min-width:0}.thumb{width:68px;height:54px;border-radius:10px;background:#1b2a3b;display:grid;place-items:center;color:var(--cyan);font-size:23px;flex-shrink:0}.filename{font-weight:650;overflow-wrap:anywhere}.sub{font-size:12px;color:var(--muted);margin-top:4px}.tools{display:flex;gap:8px;flex-wrap:wrap}.tools label{display:inline-flex;align-items:center;gap:8px;background:#182231;border:1px solid #2b394c;padding:9px 11px;border-radius:10px;font-size:13px;cursor:pointer}.tools input{display:none}.hint{font-size:12px;color:var(--muted);margin-top:14px}.keyboard{font-family:ui-monospace,monospace;border:1px solid #45546a;border-radius:5px;padding:2px 5px;color:#dce8f6}
+footer{text-align:center;color:#6f7e91;font-size:12px;padding:20px}
+@media(max-width:760px){main{margin-top:24px}.heading{align-items:start;flex-direction:column}.below{grid-template-columns:1fr}.screen{aspect-ratio:16/10;max-height:none}.controls{padding:10px}.controlrow{gap:7px}.volume{width:64px}.time{font-size:11px}.pill{display:none}.card{padding:15px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="logo">▶</span><span>Mplayer</span></div><span class="pill">PRIVATE · LOCAL PLAYBACK</span></header>
+<main>
+<div class="heading"><div><h1>Your videos. Your screen.</h1><p>A clean, lightweight player that runs in your browser.</p></div><button class="primary" id="openTop">＋ Open video</button></div>
+<section class="player" id="player">
+<div class="screen" id="screen">
+<video id="video" playsinline preload="metadata"></video>
+<div class="welcome" id="welcome"><div class="playmark">▶</div><h2>Ready when you are</h2><p>Open a video file to start watching. Your media stays on your device.</p><div class="drop">Drop a video here or tap “Open video”</div></div>
+</div>
+<div class="controls">
+<input class="seek" id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek video">
+<div class="controlrow">
+<button class="iconbtn" id="back" title="Back 10 seconds (←)">↶ 10</button><button class="iconbtn primary" id="play" title="Play or pause (Space)">▶</button><button class="iconbtn" id="forward" title="Forward 10 seconds (→)">10 ↷</button>
+<span class="time" id="clock">00:00 / 00:00</span><span class="spacer"></span>
+<button class="iconbtn" id="mute" title="Mute (M)">🔊</button><input class="volume" id="volume" type="range" min="0" max="1" step=".05" value=".85" aria-label="Volume">
+<select id="speed" aria-label="Playback speed"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1× Speed</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+<button class="iconbtn" id="fullscreen" title="Fullscreen (F)">⛶</button>
+</div></div></section>
+<div class="below">
+<section class="card"><h3>Now playing</h3><div class="now"><div class="thumb">▶</div><div style="min-width:0"><div class="filename" id="filename">No video selected</div><div class="sub" id="details">Choose a video file to begin</div></div></div><div class="hint">Keyboard: <span class="keyboard">Space</span> play/pause · <span class="keyboard">←</span>/<span class="keyboard">→</span> seek · <span class="keyboard">F</span> fullscreen · <span class="keyboard">M</span> mute</div></section>
+<section class="card"><h3>Playback tools</h3><div class="tools"><label>＋ Add subtitles<input id="subtitles" type="file" accept=".vtt,.srt,text/vtt,application/x-subrip"></label><label>▣ Open video<input id="file" type="file" accept="video/*,.mkv,.avi,.mov,.mp4,.webm,.m4v,.ogv,.3gp,.ts,.mpeg,.mpg"></label></div><p class="hint" id="substatus">Subtitles: none loaded</p><p class="hint">Format support depends on your browser's built-in media codecs. MKV/AVI containers may not play in every browser.</p></section>
+</div>
+</main><footer>Mplayer · Lightweight local video playback · No upload, no account, no tracking</footer>
+<script>
+(()=>{const $=id=>document.getElementById(id),v=$('video'),file=$('file'),welcome=$('welcome');let currentUrl=null,subtitleUrl=null;
+const fmt=s=>{if(!Number.isFinite(s)||s<0)return'00:00';s=Math.floor(s);return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function openVideo(f){if(!f)return;if(!f.type.startsWith('video/')&&!/\.(mkv|avi|mov|mp4|webm|m4v|ogv|3gp|ts|mpeg|mpg)$/i.test(f.name)){alert('Please choose a video file.');return}if(currentUrl)URL.revokeObjectURL(currentUrl);currentUrl=URL.createObjectURL(f);v.src=currentUrl;v.load();welcome.classList.add('hidden');$('filename').textContent=f.name;$('details').textContent=(f.size/1048576).toFixed(1)+' MB · Local file';v.play().catch(()=>{});}
+$('openTop').onclick=()=>file.click();file.onchange=e=>{openVideo(e.target.files[0]);file.value=''};
+$('play').onclick=()=>{if(!v.src){file.click();return}v.paused?v.play():v.pause()};v.onplay=()=>{$('play').textContent='Ⅱ'};v.onpause=()=>{$('play').textContent='▶'};v.onended=()=>{$('play').textContent='▶'};
+v.ontimeupdate=()=>{if(v.duration){$('seek').value=v.currentTime/v.duration*1000;$('clock').textContent=fmt(v.currentTime)+' / '+fmt(v.duration)}};v.onloadedmetadata=()=>{$('clock').textContent=fmt(0)+' / '+fmt(v.duration);$('details').textContent=fmt(v.duration)+' · '+(v.videoWidth||'—')+' × '+(v.videoHeight||'—')};
+$('seek').oninput=()=>{if(v.duration)v.currentTime=+$('seek').value/1000*v.duration};$('back').onclick=()=>v.currentTime=Math.max(0,v.currentTime-10);$('forward').onclick=()=>v.currentTime=Math.min(v.duration||Infinity,v.currentTime+10);
+$('volume').oninput=()=>{v.volume=+$('volume').value;v.muted=v.volume===0;$('mute').textContent=v.muted?'🔇':'🔊'};$('mute').onclick=()=>{v.muted=!v.muted;$('mute').textContent=v.muted?'🔇':'🔊'};
+$('speed').onchange=()=>v.playbackRate=+$('speed').value;$('fullscreen').onclick=()=>{const p=$('player');if(document.fullscreenElement)document.exitFullscreen?.();else (p.requestFullscreen?.()||v.webkitEnterFullscreen?.())};
+$('subtitles').onchange=e=>{const f=e.target.files[0];if(!f)return;if(subtitleUrl)URL.revokeObjectURL(subtitleUrl);subtitleUrl=URL.createObjectURL(f);const track=document.createElement('track');track.kind='subtitles';track.label=f.name;track.srclang='en';track.src=subtitleUrl;track.default=true;v.appendChild(track);track.track.mode='showing';$('substatus').textContent='Subtitle loaded: '+f.name;e.target.value=''};
+document.addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName))return;if(e.code==='Space'){e.preventDefault();$('play').click()}if(e.key==='ArrowLeft'){v.currentTime=Math.max(0,v.currentTime-5)}if(e.key==='ArrowRight'){v.currentTime=Math.min(v.duration||Infinity,v.currentTime+5)}if(e.key.toLowerCase()==='f')$('fullscreen').click();if(e.key.toLowerCase()==='m')$('mute').click()});
+const screen=$('screen');screen.addEventListener('dragover',e=>{e.preventDefault();screen.style.outline='2px solid #39d9ff'});screen.addEventListener('dragleave',()=>screen.style.outline='');screen.addEventListener('drop',e=>{e.preventDefault();screen.style.outline='';const f=e.dataTransfer.files[0];if(f)openVideo(f)});
+window.addEventListener('beforeunload',()=>{if(currentUrl)URL.revokeObjectURL(currentUrl);if(subtitleUrl)URL.revokeObjectURL(subtitleUrl)});
+})();
+</script>
+</body></html>
