@@ -1,51 +1,49 @@
-# Plyra
+# Plyra Player
 
-**Every Frame. Your Way.**  
-A minimal, privacy-first media player project targeting Android, Windows, and Linux.
+**Every Frame. Every Format.** A minimal media player project targeting Android, Windows and Linux.
 
-> **Status:** The current `main` branch is still a browser-only HTML prototype. It does not yet provide native codec coverage, SMB/FTP browsing, UPnP discovery, or device casting. The product direction and native-engine plan are documented below; these features must not be presented as implemented until they are built and tested.
+## Android native starter
 
-## App identity
+The repository now contains an Android application module with application ID **`com.simbuild.plyra`**, using libVLC for native playback.
 
-- **Product name:** Plyra Player
-- **Android application ID:** `com.simbuild.plyra`
-- **Repository rename:** pending; the current GitHub repository URL remains `Aasimabdul/Mplayer` until the repository itself is renamed.
+Implemented in the Android starter:
+- Open local media using Android's document picker.
+- libVLC playback engine with hardware-decoder preference and network/file caching options.
+- Play/pause, ±10-second seeking, seek bar and playback-speed selection (0.5×–2×).
+- Select embedded audio tracks and subtitle tracks.
+- Load external subtitle files and attempt to attach an external audio file.
+- Open a direct media/network URL manually (for example a supported HTTP/RTSP/FTP/SMB URL).
+- Basic horizontal swipe seeking and a dark navy/cyan interface.
 
-## Product direction
+## Not implemented or not verified yet
 
-Plyra combines a clean VLC-style media library, MX Player-style playback controls, and PLAYit-style web playback in a compact interface.
+This is an initial implementation milestone, **not a finished release**. A successful Android/desktop build and device playback test have not yet been verified in this environment.
 
-- **Minimal library:** Videos, folders, recent items, search, resume playback.
-- **Player controls:** Tap-to-show controls, seeking, speed, embedded audio-track switching, external audio-file loading where supported, subtitle track selection, external subtitle loading, subtitle styling/sync, and gesture controls.
-- **Subtitle search/download:** User-initiated subtitle lookup by title/hash, language selection, download and attach workflow through a configured provider.
-- **Web player:** In-app browser/search and opening supported media URLs. Site restrictions, DRM, and browser compatibility still apply.
-- **Network sources:** FTP, SMB/Samba, UPnP/DLNA media-server browsing and direct playback.
-- **Casting:** Discover and send supported media to DLNA/UPnP renderers; Chromecast support depends on the chosen native integration.
-- **Formats:** Target MKV, MP4, MOV, AVI, WebM, H.264/AVC, H.265/HEVC and 4K/UHD playback through the selected native engine. Real support and smooth 4K playback depend on the codec build, device hardware decoding, bitrate and thermals; no player can guarantee every file on every device. Multiple embedded tracks and external audio/subtitles are planned.
-- **Privacy:** Local-first library, no mandatory account, credentials stored securely, and no telemetry by default.
+- Automatic FTP/SMB directory browsing and credential-safe saved servers.
+- UPnP/DLNA server discovery, browsing and renderer casting.
+- Chromecast integration.
+- Subtitle search/download provider integration.
+- Full in-app web browser/search and site compatibility.
+- Windows and Linux native desktop applications/installers.
+- External audio attachment behavior across formats/devices and robust subtitle sync controls.
+- Automated tests, device compatibility checks, signing and release artifacts.
 
-## Architecture direction
+## Playback expectations
 
-Use a native playback engine rather than relying on the browser's `<video>` element for core playback. **libVLC** is the leading candidate because it supports broad codec/protocol coverage and network browsing, including SMB, FTP and UPnP/DLNA. See [VideoLAN's libVLC overview](https://images.videolan.org/vlc/libvlc.html).
+The native engine targets broad formats such as MKV, MP4, MOV, AVI, H.264/AVC and H.265/HEVC. Actual playback depends on the bundled engine build, source codec profile, device decoder, bitrate, resolution and thermals. No player can guarantee every 4K file on every device.
 
-Keep the UI separate from playback and networking so the interface stays minimal without faking unavailable capabilities. See [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md).
+## Build Android
 
-## Current prototype
+Open the repository in Android Studio with JDK 17 and allow Gradle to sync. The project uses Android Gradle Plugin 8.7.3, compile SDK 35 and libVLC Android 3.6.0. The first build requires network access to download dependencies. If the build fails, capture the Gradle output and fix it before publishing an APK.
 
-The current `index.html` provides a browser-only local-file player with basic controls. Browser codec and security limitations mean it is **not** yet the full Plyra app described above.
+## Project layout
 
-## Run the prototype
-
-Open `index.html` in a modern browser. No build step is required for this prototype. GitHub Pages can host the UI, but hosting it does not add native playback, SMB/FTP access, LAN discovery, or casting.
-
-## Development principles
-
-1. Audit existing code and preserve working behavior.
-2. Build real integrations; do not display fake discovery results or success states.
-3. Request credentials only when needed and never log passwords.
-4. Test local playback, network authentication, stream seeking, subtitles, and casting on real targets.
-5. Publish installers/releases only after builds and tests pass.
+- `app/` — native Android application
+- `app/src/main/java/com/simbuild/plyra/MainActivity.kt` — player controller
+- `app/src/main/res/layout/activity_main.xml` — player UI
+- `index.html` — original browser prototype
+- `docs/PRODUCT_SPEC.md` — full product and engineering requirements
 
 ## License
 
-MIT for the original project code. Any bundled playback engine, codecs, and third-party dependencies must retain their own notices and comply with their respective licenses. Review libVLC's licensing and distribution requirements before shipping binaries.
+Original project code is MIT. libVLC and other dependencies retain their own licenses and notices; review licensing and redistribution requirements before shipping binaries.
