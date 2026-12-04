@@ -1,31 +1,240 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
- android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
- android:background="#080B12" android:padding="12dp">
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingBottom="10dp">
-  <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Plyra Player" android:textColor="#F2F6FC" android:textSize="23sp" android:textStyle="bold"/>
-  <Button android:id="@+id/webButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Web"/>
-  <Button android:id="@+id/openButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Open video"/>
- </LinearLayout>
- <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="#000000">
-  <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/videoLayout" android:layout_width="match_parent" android:layout_height="match_parent"/>
-  <TextView android:id="@+id/emptyState" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:text="Choose a video to start" android:textColor="#91A0B5" android:textSize="16sp"/>
- </FrameLayout>
- <TextView android:id="@+id/fileName" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="8dp" android:text="Nothing playing" android:textColor="#F2F6FC" android:maxLines="1"/>
- <SeekBar android:id="@+id/seekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:progressTint="#39D9FF" android:thumbTint="#39D9FF"/>
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center">
-  <Button android:id="@+id/backButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="−10s"/>
-  <Button android:id="@+id/playButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Play / Pause"/>
-  <Button android:id="@+id/forwardButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+10s"/>
-  <Button android:id="@+id/audioButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Audio"/>
-  <Button android:id="@+id/addAudioButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Add audio"/>
-  <Button android:id="@+id/subtitleButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Subs"/>
- </LinearLayout>
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-  <TextView android:id="@+id/timeText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="00:00 / 00:00" android:textColor="#91A0B5"/>
-  <Spinner android:id="@+id/speedSpinner" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-  <Button android:id="@+id/networkButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Open URL"/>
-  <Button android:id="@+id/addSubtitleButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Load subtitle"/>
-  <Button android:id="@+id/findSubtitleButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Find subs"/>
- </LinearLayout>
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:paddingTop="20dp"
+    android:paddingBottom="12dp"
+    android:background="#080B12">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageButton
+            android:id="@+id/backToHomeButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/action_button_bg"
+            android:contentDescription="Back to home"
+            android:src="@android:drawable/ic_media_previous"
+            android:tint="#F2F6FC"/>
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingStart="12dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Now playing"
+                android:textColor="#F2F6FC"
+                android:textSize="17sp"
+                android:textStyle="bold"/>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Plyra Player"
+                android:textColor="#91A0B5"
+                android:textSize="10sp"/>
+        </LinearLayout>
+        <Button
+            android:id="@+id/openButton"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:backgroundTint="#182438"
+            android:text="Open"
+            android:textAllCaps="false"
+            android:textColor="#39D9FF"
+            android:textSize="12sp"/>
+        <Button
+            android:id="@+id/webButton"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="#182438"
+            android:text="Web"
+            android:textAllCaps="false"
+            android:textColor="#39D9FF"
+            android:textSize="12sp"/>
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:minHeight="180dp"
+        android:layout_marginTop="14dp"
+        android:background="#03060A">
+        <org.videolan.libvlc.util.VLCVideoLayout
+            android:id="@+id/videoLayout"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"/>
+        <TextView
+            android:id="@+id/emptyState"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:padding="24dp"
+            android:text="Choose a video to start playing"
+            android:textColor="#91A0B5"
+            android:textSize="15sp"/>
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/fileName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="middle"
+                android:maxLines="1"
+                android:text="Nothing playing"
+                android:textColor="#F2F6FC"
+                android:textSize="17sp"
+                android:textStyle="bold"/>
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Local media • Hardware decoding when available"
+                android:textColor="#91A0B5"
+                android:textSize="10sp"/>
+        </LinearLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/action_button_bg"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="7dp"
+            android:text="PLYRA"
+            android:textColor="#39D9FF"
+            android:textSize="10sp"
+            android:textStyle="bold"/>
+    </LinearLayout>
+
+    <SeekBar
+        android:id="@+id/seekBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:progressTint="#39D9FF"
+        android:thumbTint="#39D9FF"/>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/timeText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="00:00 / 00:00"
+            android:textColor="#91A0B5"
+            android:textSize="11sp"/>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="GESTURE SEEK"
+            android:textColor="#91A0B5"
+            android:textSize="9sp"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="68dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/backButton"
+            android:layout_width="wrap_content"
+            android:layout_height="46dp"
+            android:backgroundTint="#111927"
+            android:text="↶ 10s"
+            android:textAllCaps="false"
+            android:textColor="#F2F6FC"/>
+        <Button
+            android:id="@+id/playButton"
+            android:layout_width="64dp"
+            android:layout_height="56dp"
+            android:layout_marginHorizontal="12dp"
+            android:backgroundTint="#39D9FF"
+            android:text="▶ / Ⅱ"
+            android:textAllCaps="false"
+            android:textColor="#080B12"
+            android:textStyle="bold"/>
+        <Button
+            android:id="@+id/forwardButton"
+            android:layout_width="wrap_content"
+            android:layout_height="46dp"
+            android:backgroundTint="#111927"
+            android:text="10s ↷"
+            android:textAllCaps="false"
+            android:textColor="#F2F6FC"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/audioButton"
+            android:layout_width="0dp"
+            android:layout_height="58dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="#111927"
+            android:text="♫\nAudio"
+            android:textAllCaps="false"
+            android:textColor="#39D9FF"
+            android:textSize="12sp"/>
+        <Button
+            android:id="@+id/subtitleButton"
+            android:layout_width="0dp"
+            android:layout_height="58dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="#111927"
+            android:text="CC\nSubtitles"
+            android:textAllCaps="false"
+            android:textColor="#39D9FF"
+            android:textSize="12sp"/>
+        <Spinner
+            android:id="@+id/speedSpinner"
+            android:layout_width="82dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="#39D9FF"/>
+        <Button
+            android:id="@+id/moreButton"
+            android:layout_width="0dp"
+            android:layout_height="58dp"
+            android:layout_weight="1"
+            android:backgroundTint="#111927"
+            android:text="•••\nMore"
+            android:textAllCaps="false"
+            android:textColor="#39D9FF"
+            android:textSize="12sp"/>
+    </LinearLayout>
+
+    <Button android:id="@+id/addAudioButton" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="Add audio"/>
+    <Button android:id="@+id/networkButton" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="Open URL"/>
+    <Button android:id="@+id/addSubtitleButton" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="Load subtitle"/>
+    <Button android:id="@+id/findSubtitleButton" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="Find subtitles"/>
 </LinearLayout>
