@@ -44,7 +44,8 @@ class WebActivity : AppCompatActivity() {
                 true
             } else false
         }
-        binding.webView.loadUrl("https://www.google.com")
+        val startUrl = intent.getStringExtra("start_url")
+        binding.webView.loadUrl(startUrl ?: "https://www.google.com")
     }
 
     private fun navigate() {
