@@ -21,14 +21,14 @@ jobs:
       - name: Install MinGW, Qt 6 and libVLC
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-qt6-base
-            mingw-w64-x86_64-vlc
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-vlc
       - name: Configure
         run: cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
@@ -37,8 +37,8 @@ jobs:
         run: |
           mkdir -p dist/plyra-windows-x86_64
           cp build/desktop/plyra.exe dist/plyra-windows-x86_64/
-          cp /mingw64/bin/*.dll dist/plyra-windows-x86_64/
-          if [ -d /mingw64/lib/vlc/plugins ]; then cp -r /mingw64/lib/vlc dist/plyra-windows-x86_64/; fi
+          cp /ucrt64/bin/*.dll dist/plyra-windows-x86_64/
+          if [ -d /ucrt64/lib/vlc/plugins ]; then cp -r /ucrt64/lib/vlc dist/plyra-windows-x86_64/; fi
           cp README.md dist/plyra-windows-x86_64/
           7z a dist/plyra-windows-x86_64.zip ./dist/plyra-windows-x86_64
       - uses: actions/upload-artifact@v4
