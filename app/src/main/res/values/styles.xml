@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Plyra" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#39D9FF</item>
+        <item name="colorPrimaryVariant">#168FB5</item>
+        <item name="colorSecondary">#39D9FF</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:statusBarColor">#080B12</item>
+        <item name="android:navigationBarColor">#080B12</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
