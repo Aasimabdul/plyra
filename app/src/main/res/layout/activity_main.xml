@@ -17,11 +17,13 @@
   <Button android:id="@+id/playButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Play / Pause"/>
   <Button android:id="@+id/forwardButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+10s"/>
   <Button android:id="@+id/audioButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Audio"/>
+  <Button android:id="@+id/addAudioButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Add audio"/>
   <Button android:id="@+id/subtitleButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Subs"/>
  </LinearLayout>
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
   <TextView android:id="@+id/timeText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="00:00 / 00:00" android:textColor="#91A0B5"/>
   <Spinner android:id="@+id/speedSpinner" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/networkButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Open URL"/>
   <Button android:id="@+id/addSubtitleButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Load subtitle"/>
  </LinearLayout>
 </LinearLayout>
