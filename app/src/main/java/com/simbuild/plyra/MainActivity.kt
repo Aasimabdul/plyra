@@ -93,6 +93,18 @@ class MainActivity : AppCompatActivity() {
                     if (kotlin.math.abs(dx) > 80 && kotlin.math.abs(dx) > kotlin.math.abs(dy) && player.length > 0) {
                         val delta = if (dx > 0) 10_000 else -10_000
                         player.time = (player.time + delta).coerceIn(0, player.length)
+                    } else if (kotlin.math.abs(dy) > 80 && kotlin.math.abs(dy) > kotlin.math.abs(dx)) {
+                        if (downX > binding.videoLayout.width * 0.5f) {
+                            val nextVolume = (player.volume + if (dy < 0) 10 else -10).coerceIn(0, 200)
+                            player.volume = nextVolume
+                            Toast.makeText(this, "Volume " + nextVolume + "%", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val attrs = window.attributes
+                            val current = if (attrs.screenBrightness < 0f) 0.5f else attrs.screenBrightness
+                            attrs.screenBrightness = (current + if (dy < 0) 0.08f else -0.08f).coerceIn(0.05f, 1f)
+                            window.attributes = attrs
+                            Toast.makeText(this, "Brightness " + (attrs.screenBrightness * 100).toInt() + "%", Toast.LENGTH_SHORT).show()
+                        }
                     }
                     true
                 }
