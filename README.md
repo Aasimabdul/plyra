@@ -10,11 +10,12 @@ A minimal, privacy-first media player project targeting Android, Windows, and Li
 Veylo combines a clean VLC-style media library, MX Player-style playback controls, and PLAYit-style web playback in a compact interface.
 
 - **Minimal library:** Videos, folders, recent items, search, resume playback.
-- **Player controls:** Tap-to-show controls, seeking, speed, audio/subtitle track selection, subtitle styling and synchronization, gesture controls, fullscreen.
+- **Player controls:** Tap-to-show controls, seeking, speed, embedded audio-track switching, external audio-file loading where supported, subtitle track selection, external subtitle loading, subtitle styling/sync, and gesture controls.
+- **Subtitle search/download:** User-initiated subtitle lookup by title/hash, language selection, download and attach workflow through a configured provider.
 - **Web player:** In-app browser/search and opening supported media URLs. Site restrictions, DRM, and browser compatibility still apply.
 - **Network sources:** FTP, SMB/Samba, UPnP/DLNA media-server browsing and direct playback.
 - **Casting:** Discover and send supported media to DLNA/UPnP renderers; Chromecast support depends on the chosen native integration.
-- **Formats:** MKV, MP4, AVI, WebM and other formats/codecs supported by the selected playback engine, including multiple audio and subtitle tracks where the stream provides them.
+- **Formats:** Target MKV, MP4, MOV, AVI, WebM, H.264/AVC, H.265/HEVC and 4K/UHD playback through the selected native engine. Real support and smooth 4K playback depend on the codec build, device hardware decoding, bitrate and thermals; no player can guarantee every file on every device. Multiple embedded tracks and external audio/subtitles are planned.
 - **Privacy:** Local-first library, no mandatory account, credentials stored securely, and no telemetry by default.
 
 ## Architecture direction
