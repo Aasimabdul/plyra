@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.21)
+project(PlyraDesktop VERSION 0.1.0 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_path(LIBVLC_INCLUDE_DIR vlc/vlc.h REQUIRED)
+find_library(LIBVLC_LIBRARY NAMES vlc libvlc REQUIRED)
+find_library(LIBVLCCORE_LIBRARY NAMES vlccore libvlccore)
+qt_standard_project_setup()
+qt_add_executable(plyra
+    main.cpp
+)
+target_include_directories(plyra PRIVATE ${LIBVLC_INCLUDE_DIR})
+target_link_libraries(plyra PRIVATE Qt6::Widgets ${LIBVLC_LIBRARY})
+if(LIBVLCCORE_LIBRARY)
+    target_link_libraries(plyra PRIVATE ${LIBVLCCORE_LIBRARY})
+endif()
+install(TARGETS plyra RUNTIME DESTINATION bin)
