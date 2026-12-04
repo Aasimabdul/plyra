@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         binding.openButton.setOnClickListener { videoPicker.launch(arrayOf("video/*", "application/octet-stream")) }
+        binding.webButton.setOnClickListener { startActivity(Intent(this, WebActivity::class.java)) }
         binding.playButton.setOnClickListener {
             if (player.isPlaying) player.pause()
             else if (currentUri != null) player.play()
