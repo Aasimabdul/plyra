@@ -1,17 +1,22 @@
 # Plyra Player
 
-**Every Frame. Every Format.** Minimal dark-navy/cyan media player project. Android package: `com.simbuild.plyra`.
+**Every Frame. Every Format.** Minimal dark-navy/cyan media player. Android application ID: `com.simbuild.plyra`.
 
-## Implemented milestones
+## UI design
 
-### Android native player
-- Native libVLC playback engine and Android document picker.
+The editable Figma file contains Android Home and Video Player screens: [Plyra Player — Mobile UI](https://www.figma.com/design/QgmRqrNHAYInG6e2Zqc5AP).
+
+### Android native app
+- Home screen with Open video, Browse files, direct network URL, Web, Settings and a resume-last-playback card.
+- Recent/last-played entry and resume position stored locally in app preferences.
+- Native libVLC playback and Android document picker.
 - Play/pause, seek bar, ±10-second seek and 0.5×–2× speed.
 - Embedded audio-track and subtitle-track selection.
 - External audio and subtitle file pickers (attachment support depends on media/engine behaviour).
 - Direct URL playback entry for supported HTTP(S), RTSP, FTP and SMB media URLs.
-- Basic horizontal swipe seeking.
+- Swipe seeking, volume and brightness gestures.
 - In-app WebView with address/search bar.
+- Dark navy surfaces, cyan accent and compact playback controls.
 
 ### Linux desktop starter
 - Qt 6 + libVLC native player in `desktop/`.
@@ -22,13 +27,14 @@
 
 ## Not complete yet
 
-This is an active implementation, not a finished VLC replacement. Builds and playback still need verification on real devices and desktop distributions. The following requested features remain incomplete:
-- FTP/SMB folder browsing and secure saved server profiles (currently direct media URL entry only).
+This is an active implementation, not a finished VLC replacement. The Android build is being checked by GitHub Actions; device playback and UI still need testing on real hardware. The following requested features remain incomplete:
+- Full local media library scan, folder browsing and library sorting.
+- FTP/SMB directory browsing and secure saved server profiles (currently direct media URL entry only).
 - UPnP/DLNA discovery, browsing and renderer casting.
 - Chromecast support.
-- Automated subtitle search/download provider integration.
+- Subtitle provider integration for searching and downloading subtitle files (current search opens a provider website).
 - Full Windows desktop build and installer.
-- Robust subtitle/audio delay controls, library/history, background playback, exhaustive codec/device tests and signed releases.
+- Robust subtitle/audio delay controls, background playback, exhaustive codec/device tests and signed releases.
 
 ## Format support and 4K
 
@@ -36,7 +42,7 @@ The native libVLC engine targets formats including MKV, MP4, MOV, AVI, H.264/AVC
 
 ## Build Android
 
-Open in Android Studio with JDK 17. Project uses Android Gradle Plugin 8.7.3, compile SDK 35 and libVLC Android 3.6.0. The GitHub Actions workflow builds a debug APK and publishes it as a workflow artifact when successful.
+Open in Android Studio with JDK 17. Project uses Android Gradle Plugin 8.7.3, compile SDK 35 and libVLC Android 3.6.0. GitHub Actions builds a debug APK and publishes it as a workflow artifact only when the build succeeds.
 
 ## Build Linux desktop
 
