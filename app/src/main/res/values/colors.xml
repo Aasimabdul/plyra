@@ -1,0 +1,9 @@
+<resources>
+    <color name="navy">#080B12</color>
+    <color name="surface">#111927</color>
+    <color name="outline">#26354B</color>
+    <color name="cyan">#39D9FF</color>
+    <color name="text">#F2F6FC</color>
+    <color name="muted">#91A0B5</color>
+    <color name="scrim">#99000000</color>
+</resources>

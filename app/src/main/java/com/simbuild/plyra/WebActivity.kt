@@ -1,5 +1,6 @@
 package com.simbuild.plyra
 
+import android.net.Uri
 import android.os.Bundle
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebChromeClient
@@ -7,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.simbuild.plyra.databinding.ActivityWebBinding
 
@@ -17,6 +19,12 @@ class WebActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityWebBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.padForSystemBars()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (binding.webView.canGoBack()) binding.webView.goBack() else finish()
+            }
+        })
 
         binding.webView.settings.javaScriptEnabled = true
         binding.webView.settings.domStorageEnabled = true
@@ -26,7 +34,15 @@ class WebActivity : AppCompatActivity() {
         binding.webView.settings.setSupportMultipleWindows(false)
         binding.webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         binding.webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url ?: return false
+                if (url.scheme != "http" && url.scheme != "https") return true // never launch other apps from a page
+                if (isMediaLink(url)) {
+                    PlayQueue.play(this@WebActivity, url)
+                    return true
+                }
+                return false
+            }
             override fun onPageFinished(view: WebView?, url: String?) {
                 binding.addressBar.setText(url.orEmpty())
             }
@@ -63,8 +79,9 @@ class WebActivity : AppCompatActivity() {
         binding.webView.loadUrl(target)
     }
 
-    override fun onBackPressed() {
-        if (binding.webView.canGoBack()) binding.webView.goBack() else super.onBackPressed()
+    private fun isMediaLink(url: Uri): Boolean {
+        val extension = url.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+        return extension in setOf("mp4", "mkv", "webm", "mov", "avi", "m3u8", "mpd", "mp3", "m4a", "flac", "ogg", "opus", "wav")
     }
 
     override fun onDestroy() {

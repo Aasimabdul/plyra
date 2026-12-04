@@ -1,271 +1,785 @@
 package com.simbuild.plyra
 
+import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.SeekBar
-import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.simbuild.plyra.databinding.ActivityMainBinding
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.RendererDiscoverer
+import org.videolan.libvlc.RendererItem
+import java.io.File
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.math.abs
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
+    private lateinit var store: Store
     private lateinit var libVLC: LibVLC
     private lateinit var player: MediaPlayer
+    private lateinit var audioManager: AudioManager
     private val handler = Handler(Looper.getMainLooper())
-    private var seeking = false
-    private var currentUri: Uri? = null
-    private var lastSavedTime = 0L
-    private val prefs by lazy { getSharedPreferences("plyra_prefs", MODE_PRIVATE) }
-    private val speedValues = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+    private val worker = Executors.newSingleThreadExecutor()
 
-    private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
-            openMedia(uri)
+    private var uri: Uri? = null
+    private var name = ""
+    private var descriptor: ParcelFileDescriptor? = null
+    private var time = 0L
+    private var length = 0L
+    private var voutCount = 0
+    private var started = false
+    private var seeking = false
+    private var locked = false
+    private var attached = false
+    private var lastLogged = 0L
+    private var lastSaved = 0L
+    private var savedAudio = TRACK_UNSET
+    private var savedSubtitle = TRACK_UNSET
+    private var focusRequest: AudioFocusRequest? = null
+    private var discoverer: RendererDiscoverer? = null
+    private var multicast: WifiManager.MulticastLock? = null
+
+    private val hideControls = Runnable { if (::player.isInitialized && player.isPlaying) showControls(false) }
+    private val hideHint = Runnable { binding.hint.visibility = View.GONE }
+
+    private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
+        if (picked != null) addExternal(picked, SUBTITLE)
+    }
+    private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
+        if (picked != null) addExternal(picked, AUDIO)
+    }
+
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (::player.isInitialized) player.pause()
         }
     }
-    private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) addSubtitle(uri)
-    }
-    private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) addExternalAudio(uri)
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            if (::player.isInitialized && player.isPlaying) player.pause()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        store = Store(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        libVLC = LibVLC(this, arrayListOf("--no-video-title-show", "--network-caching=1000", "--file-caching=500"))
-        player = MediaPlayer(libVLC)
-        player.attachViews(binding.videoLayout, null, false, false)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        binding.controls.padForSystemBars()
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        volumeControlStream = AudioManager.STREAM_MUSIC
 
-        binding.speedSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            listOf("0.5×", "0.75×", "1×", "1.25×", "1.5×", "1.75×", "2×"))
-        binding.speedSpinner.setSelection(2)
-        binding.speedSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                player.rate = speedValues[position]
-            }
+        try {
+            libVLC = LibVLC(this, vlcOptions())
+            player = MediaPlayer(libVLC)
+        } catch (e: Throwable) {
+            Log.e("Plyra", "libVLC failed to start", e)
+            toast("The playback engine could not start on this device")
+            finish()
+            return
         }
-        binding.backToHomeButton.setOnClickListener { finish() }
-        binding.openButton.setOnClickListener { videoPicker.launch(arrayOf("video/*", "application/octet-stream")) }
-        binding.webButton.setOnClickListener { startActivity(Intent(this, WebActivity::class.java)) }
-        binding.moreButton.setOnClickListener { showMoreActions() }
-        binding.playButton.setOnClickListener {
-            if (player.isPlaying) player.pause()
-            else if (currentUri != null) player.play()
-            else videoPicker.launch(arrayOf("video/*", "application/octet-stream"))
-        }
-        binding.backButton.setOnClickListener { player.time = (player.time - 10_000).coerceAtLeast(0) }
-        binding.forwardButton.setOnClickListener { player.time = (player.time + 10_000).coerceAtMost(player.length.coerceAtLeast(0)) }
-        binding.audioButton.setOnClickListener { chooseAudioTrack() }
-        binding.subtitleButton.setOnClickListener { chooseSubtitleTrack() }
-        binding.addSubtitleButton.setOnClickListener { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain", "*/*")) }
-        binding.findSubtitleButton.setOnClickListener { findSubtitles() }
-        binding.addAudioButton.setOnClickListener { audioPicker.launch(arrayOf("audio/*", "application/octet-stream")) }
-        binding.networkButton.setOnClickListener { promptForStreamUrl() }
-        binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(seekBar: SeekBar) { seeking = true }
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                if (player.length > 0) player.time = player.length * seekBar.progress / 1000L
-                seeking = false
+        VlcDialogs.attach(this, libVLC)
+        player.setEventListener { event -> onPlayerEvent(event) }
+        bindControls()
+        bindGestures()
+        ContextCompat.registerReceiver(
+            this, noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (locked) showHint("Controls are locked") else finish()
             }
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) = Unit
         })
-
-        var downX = 0f
-        var downY = 0f
-        binding.videoLayout.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; true }
-                MotionEvent.ACTION_UP -> {
-                    val dx = event.x - downX
-                    val dy = event.y - downY
-                    if (kotlin.math.abs(dx) > 80 && kotlin.math.abs(dx) > kotlin.math.abs(dy) && player.length > 0) {
-                        val delta = if (dx > 0) 10_000 else -10_000
-                        player.time = (player.time + delta).coerceIn(0, player.length)
-                    } else if (kotlin.math.abs(dy) > 80 && kotlin.math.abs(dy) > kotlin.math.abs(dx)) {
-                        if (downX > binding.videoLayout.width * 0.5f) {
-                            val nextVolume = (player.volume + if (dy < 0) 10 else -10).coerceIn(0, 200)
-                            player.volume = nextVolume
-                            Toast.makeText(this, "Volume " + nextVolume + "%", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val attrs = window.attributes
-                            val current = if (attrs.screenBrightness < 0f) 0.5f else attrs.screenBrightness
-                            attrs.screenBrightness = (current + if (dy < 0) 0.08f else -0.08f).coerceIn(0.05f, 1f)
-                            window.attributes = attrs
-                            Toast.makeText(this, "Brightness " + (attrs.screenBrightness * 100).toInt() + "%", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                    true
-                }
-                else -> true
-            }
-        }
-
-        val incomingUri = intent?.data
-        if (incomingUri != null) {
-            openMedia(incomingUri)
-            val resumePosition = intent.getLongExtra("resume_position", 0L)
-            if (resumePosition > 0L) handler.postDelayed({ if (::player.isInitialized) player.time = resumePosition }, 900)
-        }
-        updateProgress()
+        attach()
+        val incoming = intent?.data
+        if (incoming == null) finish() else open(incoming, savedInstanceState?.getLong("time") ?: -1L)
     }
 
-    private fun openMedia(uri: Uri) {
-        currentUri = uri
-        val displayName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Media file"
-        prefs.edit().putString("last_uri", uri.toString()).putString("last_name", displayName).apply()
-        val media = Media(libVLC, uri)
-        media.setHWDecoderEnabled(true, false)
-        media.addOption(":no-video-title-show")
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val incoming = intent.data ?: return
+        savePosition()
+        open(incoming, -1L)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong("time", time)
+    }
+
+    private fun vlcOptions(): ArrayList<String> = arrayListOf(
+        "--no-video-title-show",
+        "--network-caching=1500",
+        "--file-caching=500",
+        "--freetype-rel-fontsize=${store.subtitleSize}",
+        "--freetype-color=${store.subtitleColor}",
+        "--freetype-background-opacity=${if (store.subtitleBackground) 160 else 0}",
+        "--sub-margin=${store.subtitleMargin}"
+    )
+
+    // ---- Opening media -------------------------------------------------------------------------
+
+    /** [startAt] < 0 means "use the remembered position". */
+    private fun open(target: Uri, startAt: Long, display: String? = null) {
+        uri = target
+        name = display ?: displayName(target)
+        binding.fileName.text = name
+        val previous = store.entry(target.withoutCredentials().toString())
+        savedAudio = previous?.audioTrack ?: TRACK_UNSET
+        savedSubtitle = previous?.subtitleTrack ?: TRACK_UNSET
+        val start = if (startAt >= 0) startAt else if (store.resume) previous?.position ?: 0L else 0L
+        time = start
+        length = 0L
+        voutCount = 0
+        started = false
+        lastSaved = start
+
+        player.stop()
+        closeDescriptor()
+        File(cacheDir, "external").deleteRecursively()
+        val media = try {
+            when (target.scheme) {
+                // libVLC cannot read content:// itself, so give it an open file descriptor.
+                "content" -> {
+                    val opened = contentResolver.openFileDescriptor(target, "r") ?: error("No descriptor")
+                    descriptor = opened
+                    Media(libVLC, opened.fileDescriptor)
+                }
+                "file", null -> Media(libVLC, target.path)
+                else -> Media(libVLC, target)
+            }
+        } catch (e: Exception) {
+            Log.i("Plyra", "state=error reason=open ${e.javaClass.simpleName}")
+            showError("This file cannot be opened. It may have been moved or deleted, or Plyra no longer has permission to read it.")
+            return
+        }
+        media.setHWDecoderEnabled(store.hardwareDecoding, false)
+        if (start > 0) media.addOption(String.format(Locale.US, ":start-time=%.3f", start / 1000.0))
         player.media = media
         media.release()
-        binding.fileName.text = displayName
-        binding.emptyState.visibility = android.view.View.GONE
+        binding.buffering.visibility = View.VISIBLE
+        play()
+        showControls(true)
+    }
+
+    private fun play() {
+        if (!requestFocus()) {
+            showHint("Another app is using audio")
+            return
+        }
         player.play()
     }
 
-    private fun showMoreActions() {
-        val actions = arrayOf("Add external audio", "Load subtitle file", "Find subtitles online", "Open network media", "Open web browser")
-        AlertDialog.Builder(this).setTitle("More playback options").setItems(actions) { _, index ->
-            when (index) {
-                0 -> audioPicker.launch(arrayOf("audio/*", "application/octet-stream"))
-                1 -> subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain", "*/*"))
-                2 -> findSubtitles()
-                3 -> promptForStreamUrl()
-                4 -> startActivity(Intent(this, WebActivity::class.java))
-            }
-        }.setNegativeButton("Close", null).show()
-    }
-
-    private fun findSubtitles() {
-        val rawName = currentUri?.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
-        if (rawName != null) {
-            openSubtitleSearch(rawName)
-            return
+    private fun requestFocus(): Boolean {
+        val result = if (Build.VERSION.SDK_INT >= 26) {
+            val request = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
+                )
+                .setOnAudioFocusChangeListener(focusListener).build().also { focusRequest = it }
+            audioManager.requestAudioFocus(request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
         }
-        val input = android.widget.EditText(this)
-        input.hint = "Movie or episode title"
-        val dialog = AlertDialog.Builder(this).setTitle("Find subtitles").setView(input)
-            .setPositiveButton("Search", null).setNegativeButton("Cancel", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val title = input.text.toString().trim()
-                if (title.isNotEmpty()) {
-                    dialog.dismiss()
-                    openSubtitleSearch(title)
-                } else input.error = "Enter a title"
-            }
-        }
-        dialog.show()
+        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
-    private fun openSubtitleSearch(title: String) {
-        val url = "https://www.opensubtitles.com/en/search-all/q/" + URLEncoder.encode(title, "UTF-8")
-        startActivity(Intent(this, WebActivity::class.java).putExtra("start_url", url))
+    private fun abandonFocus() {
+        if (Build.VERSION.SDK_INT >= 26) focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        else @Suppress("DEPRECATION") audioManager.abandonAudioFocus(focusListener)
     }
 
-    private fun promptForStreamUrl() {
-        val input = android.widget.EditText(this)
-        input.hint = "https://, rtsp://, ftp:// or smb:// URL"
-        input.setSingleLine(true)
-        AlertDialog.Builder(this).setTitle("Open network media").setView(input)
-            .setPositiveButton("Play") { _, _ ->
-                val raw = input.text.toString().trim()
-                if (raw.isNotEmpty()) openMedia(Uri.parse(raw))
-            }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun addExternalAudio(uri: Uri) {
-        val added = player.addSlave(1, uri, true)
-        Toast.makeText(this, if (added) "External audio added" else "Could not add external audio", Toast.LENGTH_LONG).show()
-    }
-
-    private fun addSubtitle(uri: Uri) {
-        val added = player.addSlave(0, uri, true)
-        Toast.makeText(this, if (added) "Subtitle added" else "Could not add subtitle", Toast.LENGTH_LONG).show()
-    }
-
-    private fun chooseAudioTrack() {
-        val tracks = player.audioTracks
-        if (tracks.isNullOrEmpty()) {
-            Toast.makeText(this, "No audio tracks available", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val labels = tracks.map { track -> track.name ?: ("Audio " + track.id) }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Audio track").setItems(labels) { _, index ->
-            player.setAudioTrack(tracks[index].id)
-        }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun chooseSubtitleTrack() {
-        val tracks = player.spuTracks
-        val labels = mutableListOf("Off")
-        tracks?.forEach { track -> labels.add(track.name ?: ("Subtitle " + track.id)) }
-        AlertDialog.Builder(this).setTitle("Subtitle track").setItems(labels.toTypedArray()) { _, index ->
-            if (index == 0) player.setSpuTrack(-1)
-            else tracks?.getOrNull(index - 1)?.let { track -> player.setSpuTrack(track.id) }
-        }.setNeutralButton("Load file") { _, _ ->
-            subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain", "*/*"))
-        }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun updateProgress() {
-        handler.post(object : Runnable {
-            override fun run() {
-                if (::player.isInitialized) {
-                    val length = player.length
-                    val time = player.time
-                    if (!seeking && length > 0) binding.seekBar.progress = ((time.toDouble() / length) * 1000).toInt()
-                    binding.timeText.text = formatTime(time) + " / " + formatTime(length)
-                    if (currentUri != null && kotlin.math.abs(time - lastSavedTime) >= 5_000L) savePlaybackState(time)
+    private fun onPlayerEvent(event: MediaPlayer.Event) {
+        when (event.type) {
+            MediaPlayer.Event.Playing -> {
+                binding.play.setImageResource(R.drawable.ic_pause)
+                binding.buffering.visibility = View.GONE
+                if (!started) {
+                    started = true
+                    player.rate = store.speed
+                    applyScale()
+                    handler.postDelayed({ restoreTracks() }, 600)
+                    logState("playing")
                 }
-                handler.postDelayed(this, 500)
+                scheduleHide()
+            }
+            MediaPlayer.Event.Paused -> {
+                binding.play.setImageResource(R.drawable.ic_play)
+                savePosition()
+                logState("paused")
+                showControls(true)
+            }
+            MediaPlayer.Event.Buffering ->
+                binding.buffering.visibility = if (event.buffering < 100f) View.VISIBLE else View.GONE
+            MediaPlayer.Event.Vout -> voutCount = event.voutCount
+            MediaPlayer.Event.LengthChanged -> {
+                length = event.lengthChanged
+                binding.duration.text = formatTime(length)
+            }
+            MediaPlayer.Event.TimeChanged -> {
+                time = event.timeChanged
+                if (!seeking) {
+                    binding.elapsed.text = formatTime(time)
+                    if (length > 0) binding.seekBar.progress = (time * 1000 / length).toInt()
+                }
+                if (abs(time - lastSaved) >= 5_000) savePosition()
+                if (abs(time - lastLogged) >= 1_000) logState("playing")
+            }
+            MediaPlayer.Event.EndReached -> {
+                logState("ended")
+                if (time <= 0 && length <= 0) {
+                    showError("This file could not be played. It may be damaged or use an unsupported format.")
+                } else {
+                    time = 0
+                    savePosition()
+                    val next = PlayQueue.move(1)
+                    if (next != null) handler.post { open(next, 0) } else handler.post { finish() }
+                }
+            }
+            MediaPlayer.Event.EncounteredError -> {
+                logState("error")
+                showError(
+                    "Playback failed. The file may be damaged, the format unsupported, or the server unreachable." +
+                        if (store.hardwareDecoding) " You can also try turning hardware decoding off in Settings." else ""
+                )
+            }
+        }
+    }
+
+    /** One line per second, without file names or addresses, so playback can be checked from logcat. */
+    private fun logState(state: String) {
+        lastLogged = time
+        Log.i(
+            "Plyra",
+            "state=$state t=$time len=$length audio=${player.audioTracksCount} spu=${player.spuTracksCount} " +
+                "vout=$voutCount video=${player.videoTracksCount}"
+        )
+    }
+
+    private fun showError(message: String) {
+        binding.buffering.visibility = View.GONE
+        if (isFinishing) return
+        AlertDialog.Builder(this).setTitle("Cannot play").setMessage(message)
+            .setPositiveButton("Close") { _, _ -> finish() }
+            .setOnCancelListener { finish() }.show()
+    }
+
+    private fun savePosition() {
+        val current = uri ?: return
+        if (!::player.isInitialized) return
+        lastSaved = time
+        // Positions near the start or end are not worth resuming.
+        val position = if (time < 3_000 || (length > 0 && time > length - 5_000)) 0L else time
+        store.save(HistoryEntry(current.withoutCredentials().toString(), name, position, length, savedAudio, savedSubtitle))
+    }
+
+    private fun restoreTracks() {
+        if (!::player.isInitialized || player.isReleased) return
+        if (savedAudio != TRACK_UNSET && player.audioTracks?.any { it.id == savedAudio } == true) player.setAudioTrack(savedAudio)
+        if (savedSubtitle != TRACK_UNSET && player.spuTracks?.any { it.id == savedSubtitle } == true) player.setSpuTrack(savedSubtitle)
+        logState("tracks")
+    }
+
+    // ---- Controls ------------------------------------------------------------------------------
+
+    private fun bindControls() {
+        binding.back.setOnClickListener { finish() }
+        binding.play.setOnClickListener {
+            if (player.isPlaying) player.pause() else play()
+            scheduleHide()
+        }
+        binding.rewind.setOnClickListener { seekBy(-store.seekSeconds * 1000L) }
+        binding.forward.setOnClickListener { seekBy(store.seekSeconds * 1000L) }
+        binding.previous.setOnClickListener { step(-1) }
+        binding.next.setOnClickListener { step(1) }
+        binding.audio.setOnClickListener { audioMenu() }
+        binding.subtitles.setOnClickListener { subtitleMenu() }
+        binding.speed.setOnClickListener { speedMenu() }
+        binding.aspect.setOnClickListener {
+            store.scale = (store.scale + 1) % SCALES.size
+            applyScale()
+            showHint(SCALES[store.scale].second)
+        }
+        binding.rotate.setOnClickListener {
+            val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        binding.lock.setOnClickListener {
+            locked = true
+            showControls(false)
+            binding.unlock.visibility = View.VISIBLE
+        }
+        binding.unlock.setOnClickListener {
+            locked = false
+            binding.unlock.visibility = View.GONE
+            showControls(true)
+        }
+        binding.more.setOnClickListener { moreMenu() }
+        binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(seekBar: SeekBar) {
+                seeking = true
+                handler.removeCallbacks(hideControls)
+            }
+
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (fromUser && length > 0) binding.elapsed.text = formatTime(length * progress / 1000)
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar) {
+                if (length > 0) seekTo(length * seekBar.progress / 1000)
+                seeking = false
+                scheduleHide()
             }
         })
     }
 
-    private fun savePlaybackState(time: Long = if (::player.isInitialized) player.time else 0L) {
-        lastSavedTime = time
-        prefs.edit().putString("last_uri", currentUri?.toString())
-            .putString("last_name", binding.fileName.text?.toString().orEmpty())
-            .putLong("last_time", time.coerceAtLeast(0L)).apply()
+    private fun seekTo(target: Long) {
+        if (!player.isSeekable) {
+            showHint("This stream cannot seek")
+            return
+        }
+        time = target.coerceIn(0, if (length > 0) length else Long.MAX_VALUE)
+        player.time = time
     }
 
-    private fun formatTime(ms: Long): String {
-        val total = (ms / 1000).coerceAtLeast(0)
-        return if (total >= 3600) String.format(Locale.getDefault(), "%d:%02d:%02d", total / 3600, total % 3600 / 60, total % 60)
-        else String.format(Locale.getDefault(), "%02d:%02d", total / 60, total % 60)
+    private fun seekBy(delta: Long) {
+        seekTo(player.time + delta)
+        showHint((if (delta > 0) "+" else "−") + abs(delta / 1000) + " s")
+    }
+
+    private fun step(direction: Int) {
+        savePosition()
+        val target = PlayQueue.move(direction)
+        if (target == null) showHint(if (direction > 0) "No next file" else "No previous file") else open(target, -1)
+    }
+
+    private fun showHint(text: String) {
+        binding.hint.text = text
+        binding.hint.visibility = View.VISIBLE
+        handler.removeCallbacks(hideHint)
+        handler.postDelayed(hideHint, 900)
+    }
+
+    private fun showControls(show: Boolean) {
+        val visible = show && !locked
+        binding.controls.visibility = if (visible) View.VISIBLE else View.GONE
+        val insets = WindowInsetsControllerCompat(window, binding.root)
+        insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (visible) insets.show(WindowInsetsCompat.Type.systemBars()) else insets.hide(WindowInsetsCompat.Type.systemBars())
+        if (visible) scheduleHide()
+    }
+
+    private fun scheduleHide() {
+        handler.removeCallbacks(hideControls)
+        handler.postDelayed(hideControls, 4_000)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun bindGestures() {
+        var mode = 0 // 0 undecided, 1 seek, 2 brightness, 3 volume
+        var startVolume = 0
+        var startBrightness = 0.5f
+        var seekTarget = 0L
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean {
+                mode = 0
+                startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                startBrightness = window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.5f
+                return true
+            }
+
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (locked) binding.unlock.visibility = if (binding.unlock.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                else showControls(binding.controls.visibility != View.VISIBLE)
+                return true
+            }
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (locked) return true
+                val width = binding.gestureArea.width
+                when {
+                    e.x < width / 3f -> seekBy(-store.seekSeconds * 1000L)
+                    e.x > width * 2 / 3f -> seekBy(store.seekSeconds * 1000L)
+                    player.isPlaying -> player.pause()
+                    else -> play()
+                }
+                return true
+            }
+
+            override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                if (locked || e1 == null) return true
+                val dx = e2.x - e1.x
+                val dy = e1.y - e2.y
+                val view = binding.gestureArea
+                // Leave the screen edges to the system's back and notification gestures.
+                val margin = 32 * resources.displayMetrics.density
+                if (e1.x < margin || e1.x > view.width - margin || e1.y < margin || e1.y > view.height - margin) return true
+                if (mode == 0) mode = if (abs(dx) > abs(dy)) 1 else if (e1.x < view.width / 2f) 2 else 3
+                when (mode) {
+                    1 -> if (length > 0) {
+                        seekTarget = (time + (dx / view.width * 90_000).toLong()).coerceIn(0, length)
+                        showHint(formatTime(seekTarget))
+                    }
+                    2 -> {
+                        val attributes = window.attributes
+                        attributes.screenBrightness = (startBrightness + dy / view.height).coerceIn(0.02f, 1f)
+                        window.attributes = attributes
+                        showHint("Brightness ${(attributes.screenBrightness * 100).toInt()}%")
+                    }
+                    3 -> {
+                        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        val volume = (startVolume + dy / view.height * max).toInt().coerceIn(0, max)
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
+                        showHint("Volume ${volume * 100 / max}%")
+                    }
+                }
+                return true
+            }
+        })
+        binding.gestureArea.setOnTouchListener { _, event ->
+            detector.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP && mode == 1) {
+                seekTo(seekTarget)
+                mode = 0
+            }
+            true
+        }
+    }
+
+    private fun list(title: String, labels: List<String>, checked: Int, onPick: (Int) -> Unit) {
+        handler.removeCallbacks(hideControls)
+        val builder = AlertDialog.Builder(this).setTitle(title).setNegativeButton("Close", null)
+        if (checked >= -1) {
+            builder.setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which -> dialog.dismiss(); onPick(which) }
+        } else {
+            builder.setItems(labels.toTypedArray()) { _, which -> onPick(which) }
+        }
+        builder.show()
+    }
+
+    private fun audioMenu() {
+        val tracks = player.audioTracks?.toList().orEmpty()
+        val labels = tracks.map { it.name ?: "Track ${it.id}" } + "Add audio file…" + "Audio delay…"
+        list("Audio track", labels, tracks.indexOfFirst { it.id == player.audioTrack }) { index ->
+            when (index) {
+                tracks.size -> audioPicker.launch(arrayOf("audio/*", "application/octet-stream"))
+                tracks.size + 1 -> delayDialog("Audio delay", player.audioDelay) { player.setAudioDelay(it) }
+                else -> if (player.setAudioTrack(tracks[index].id)) {
+                    savedAudio = tracks[index].id
+                    logState("audio-selected id=${tracks[index].id}")
+                } else toast("Could not switch audio track")
+            }
+        }
+    }
+
+    private fun subtitleMenu() {
+        val tracks = player.spuTracks?.toList().orEmpty()
+        val names = tracks.map { it.name ?: "Subtitle ${it.id}" }
+        val labels = names + "Load subtitle file…" + "Download from OpenSubtitles…" + "Search the web…" + "Subtitle delay…"
+        list("Subtitles", labels, tracks.indexOfFirst { it.id == player.spuTrack }) { index ->
+            when (index - tracks.size) {
+                0 -> subtitlePicker.launch(arrayOf("*/*"))
+                1 -> downloadSubtitles()
+                2 -> startActivity(
+                    Intent(this, WebActivity::class.java).putExtra(
+                        "start_url",
+                        "https://www.opensubtitles.com/en/search-all/q/" + URLEncoder.encode(name.substringBeforeLast('.'), "UTF-8")
+                    )
+                )
+                3 -> delayDialog("Subtitle delay", player.spuDelay) { player.setSpuDelay(it) }
+                else -> if (player.setSpuTrack(tracks[index].id)) {
+                    savedSubtitle = tracks[index].id
+                    logState("subtitle-selected id=${tracks[index].id}")
+                } else toast("Could not switch subtitle")
+            }
+        }
+    }
+
+    private fun delayDialog(title: String, currentMicros: Long, apply: (Long) -> Unit) {
+        var millis = currentMicros / 1000
+        val dialog = AlertDialog.Builder(this).setTitle(title).setMessage("$millis ms")
+            .setPositiveButton("Later +100", null).setNegativeButton("Earlier −100", null).setNeutralButton("Reset", null).create()
+        dialog.show()
+        fun set(value: Long) {
+            millis = value
+            apply(millis * 1000)
+            dialog.setMessage("$millis ms")
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { set(millis + 100) }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { set(millis - 100) }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { set(0) }
+    }
+
+    private fun speedMenu() {
+        val speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+        list("Playback speed", speeds.map { "$it×" }, speeds.indexOf(store.speed)) {
+            store.speed = speeds[it]
+            player.rate = speeds[it]
+        }
+    }
+
+    private fun applyScale() {
+        player.videoScale = SCALES[store.scale.coerceIn(0, SCALES.size - 1)].first
+    }
+
+    private fun moreMenu() {
+        val actions = mutableListOf("Start from the beginning", "Cast to a Chromecast…")
+        if (canPip()) actions.add("Picture-in-picture")
+        list("More", actions, -2) {
+            when (it) {
+                0 -> seekTo(0)
+                1 -> castMenu()
+                2 -> enterPip()
+            }
+        }
+    }
+
+    // ---- External tracks -----------------------------------------------------------------------
+
+    /** Copies the picked file to app cache (libVLC cannot read content://), attaches it, then checks it took. */
+    private fun addExternal(source: Uri, type: Int) {
+        val label = displayName(source).replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80)
+        val target = File(File(cacheDir, "external"), label)
+        val resolver = applicationContext.contentResolver
+        worker.execute {
+            val ok = try {
+                target.parentFile?.mkdirs()
+                resolver.openInputStream(source)!!.use { input -> target.outputStream().use { input.copyTo(it) } }
+                true
+            } catch (e: Exception) {
+                false
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (ok) attachExternal(target, type) else toast("Could not read that file")
+            }
+        }
+    }
+
+    private fun attachExternal(file: File, type: Int) {
+        fun count() = if (type == SUBTITLE) player.spuTracksCount else player.audioTracksCount
+        val before = count()
+        if (!player.addSlave(type, Uri.fromFile(file), true)) {
+            toast("Could not attach this file")
+            return
+        }
+        handler.postDelayed({
+            if (player.isReleased) return@postDelayed
+            val added = count() > before
+            logState(if (added) "external-added type=$type" else "external-missing type=$type")
+            toast(
+                if (added) (if (type == SUBTITLE) "Subtitle loaded" else "Audio loaded")
+                else "No new track appeared. The file may be damaged or unsupported."
+            )
+        }, 2_000)
+    }
+
+    private fun downloadSubtitles() {
+        val key = store.openSubtitlesKey
+        if (key.isEmpty()) {
+            toast("Add your OpenSubtitles API key in Settings first")
+            return
+        }
+        val client = OpenSubtitles(key)
+        prompt("Search subtitles", "Movie or episode title", name.substringBeforeLast('.')) { query ->
+            showHint("Searching…")
+            worker.execute {
+                val result = runCatching { client.search(query, store.subtitleLanguage) }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    result.onFailure { toast(it.message ?: "Search failed. Check your connection.") }
+                    result.onSuccess { found ->
+                        if (found.isEmpty()) toast("No subtitles found")
+                        else list("Choose a subtitle (OpenSubtitles.com)", found.map { it.label }, -2) { fetch(client, found[it]) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun fetch(client: OpenSubtitles, choice: SubtitleResult) {
+        val directory = File(cacheDir, "external")
+        worker.execute {
+            val result = runCatching { client.download(choice, directory) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { attachExternal(it, SUBTITLE) }
+                result.onFailure { toast(it.message ?: "Download failed") }
+            }
+        }
+    }
+
+    // ---- Casting -------------------------------------------------------------------------------
+
+    /** Chromecast renderers found by libVLC. Nothing is listed unless it really answers on the network. */
+    private fun castMenu() {
+        stopDiscovery()
+        val found = mutableListOf<RendererItem>()
+        val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, mutableListOf("This device"))
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        multicast = wifi.createMulticastLock("plyra-cast").apply { setReferenceCounted(false); acquire() }
+        val description = RendererDiscoverer.list(libVLC)?.firstOrNull()
+        if (description == null) {
+            toast("This build of the engine has no cast discovery")
+            return
+        }
+        discoverer = RendererDiscoverer(libVLC, description.name).apply {
+            setEventListener { event ->
+                if (event.type == RendererDiscoverer.Event.ItemAdded) {
+                    val item = event.item
+                    found.add(item)
+                    adapter.add(item.displayName ?: item.name)
+                }
+            }
+            start()
+        }
+        AlertDialog.Builder(this).setTitle("Searching for Chromecast devices…")
+            .setAdapter(adapter) { _, which -> castTo(if (which == 0) null else found[which - 1]) }
+            .setNegativeButton("Cancel", null)
+            .setOnDismissListener { handler.post { stopDiscovery() } }
+            .show()
+    }
+
+    private fun castTo(item: RendererItem?) {
+        val current = uri ?: return
+        val position = time
+        player.stop()
+        player.setRenderer(item)
+        open(current, position, name)
+        showHint(if (item == null) "Playing on this device" else "Casting to ${item.displayName ?: item.name}")
+    }
+
+    private fun stopDiscovery() {
+        discoverer?.setEventListener(null)
+        discoverer?.stop()
+        discoverer = null
+        multicast?.release()
+        multicast = null
+    }
+
+    // ---- Picture-in-picture and lifecycle ------------------------------------------------------
+
+    private fun canPip() = Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun enterPip() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            showControls(false)
+            if (!enterPictureInPictureMode(PictureInPictureParams.Builder().build())) toast("Picture-in-picture is not available")
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) showControls(false)
+        else showControls(true)
+        if (::player.isInitialized) player.updateVideoSurfaces()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        binding.root.post { if (::player.isInitialized && !player.isReleased) player.updateVideoSurfaces() }
+    }
+
+    private fun attach() {
+        if (!attached) {
+            player.attachViews(binding.videoLayout, null, true, false)
+            attached = true
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::player.isInitialized && !attached) {
+            attach()
+            player.setVideoTrackEnabled(true)
+            showControls(true)
+        }
     }
 
     override fun onStop() {
-        if (::player.isInitialized && currentUri != null) savePlaybackState()
-        if (::player.isInitialized && player.isPlaying) player.pause()
+        if (::player.isInitialized) {
+            savePosition()
+            if (player.isPlaying) player.pause()
+            // Release the surface while hidden; it is recreated in onStart to avoid a black screen.
+            player.setVideoTrackEnabled(false)
+            player.detachViews()
+            attached = false
+        }
         super.onStop()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        worker.shutdown()
         if (::player.isInitialized) {
+            stopDiscovery()
+            unregisterReceiver(noisyReceiver)
+            abandonFocus()
+            player.setEventListener(null)
             player.stop()
-            player.detachViews()
+            if (attached) player.detachViews()
             player.release()
+            libVLC.release()
         }
-        if (::libVLC.isInitialized) libVLC.release()
+        closeDescriptor()
         super.onDestroy()
+    }
+
+    private fun closeDescriptor() {
+        runCatching { descriptor?.close() }
+        descriptor = null
+    }
+
+    companion object {
+        private const val SUBTITLE = 0 // IMedia.Slave.Type.Subtitle
+        private const val AUDIO = 1 // IMedia.Slave.Type.Audio
+        private val SCALES = listOf(
+            MediaPlayer.ScaleType.SURFACE_BEST_FIT to "Fit",
+            MediaPlayer.ScaleType.SURFACE_FIT_SCREEN to "Crop to screen",
+            MediaPlayer.ScaleType.SURFACE_FILL to "Stretch",
+            MediaPlayer.ScaleType.SURFACE_16_9 to "16:9",
+            MediaPlayer.ScaleType.SURFACE_4_3 to "4:3",
+            MediaPlayer.ScaleType.SURFACE_ORIGINAL to "Original size"
+        )
     }
 }

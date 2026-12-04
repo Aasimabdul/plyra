@@ -1,0 +1,87 @@
+package com.simbuild.plyra
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class HistoryEntry(
+    val uri: String,
+    val name: String,
+    val position: Long,
+    val duration: Long,
+    val audioTrack: Int,
+    val subtitleTrack: Int
+)
+
+const val TRACK_UNSET = Int.MIN_VALUE
+
+/** Small app-private store: playback history and settings. No media leaves the device. */
+class Store(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("plyra_prefs", Context.MODE_PRIVATE)
+
+    fun history(): List<HistoryEntry> = try {
+        val array = JSONArray(prefs.getString("history", "[]"))
+        (0 until array.length()).map { i ->
+            val o = array.getJSONObject(i)
+            HistoryEntry(
+                o.getString("uri"), o.getString("name"), o.optLong("pos"), o.optLong("dur"),
+                o.optInt("audio", TRACK_UNSET), o.optInt("spu", TRACK_UNSET)
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun entry(uri: String): HistoryEntry? = history().firstOrNull { it.uri == uri }
+
+    fun save(entry: HistoryEntry) = write(listOf(entry) + history().filter { it.uri != entry.uri })
+
+    fun remove(uri: String) = write(history().filter { it.uri != uri })
+
+    fun clearHistory() = write(emptyList())
+
+    private fun write(entries: List<HistoryEntry>) {
+        val array = JSONArray()
+        entries.take(30).forEach {
+            array.put(
+                JSONObject().put("uri", it.uri).put("name", it.name).put("pos", it.position)
+                    .put("dur", it.duration).put("audio", it.audioTrack).put("spu", it.subtitleTrack)
+            )
+        }
+        prefs.edit().putString("history", array.toString()).apply()
+    }
+
+    var hardwareDecoding: Boolean
+        get() = prefs.getBoolean("hw", true)
+        set(v) = prefs.edit().putBoolean("hw", v).apply()
+    var resume: Boolean
+        get() = prefs.getBoolean("resume", true)
+        set(v) = prefs.edit().putBoolean("resume", v).apply()
+    var seekSeconds: Int
+        get() = prefs.getInt("seek", 10)
+        set(v) = prefs.edit().putInt("seek", v).apply()
+    var speed: Float
+        get() = prefs.getFloat("speed", 1f)
+        set(v) = prefs.edit().putFloat("speed", v).apply()
+    var scale: Int
+        get() = prefs.getInt("scale", 0)
+        set(v) = prefs.edit().putInt("scale", v).apply()
+    var subtitleSize: Int
+        get() = prefs.getInt("sub_size", 16)
+        set(v) = prefs.edit().putInt("sub_size", v).apply()
+    var subtitleColor: Int
+        get() = prefs.getInt("sub_color", 0xFFFFFF)
+        set(v) = prefs.edit().putInt("sub_color", v).apply()
+    var subtitleBackground: Boolean
+        get() = prefs.getBoolean("sub_bg", false)
+        set(v) = prefs.edit().putBoolean("sub_bg", v).apply()
+    var subtitleMargin: Int
+        get() = prefs.getInt("sub_margin", 0)
+        set(v) = prefs.edit().putInt("sub_margin", v).apply()
+    var subtitleLanguage: String
+        get() = prefs.getString("sub_lang", "en") ?: "en"
+        set(v) = prefs.edit().putString("sub_lang", v).apply()
+    var openSubtitlesKey: String
+        get() = prefs.getString("os_key", "") ?: ""
+        set(v) = prefs.edit().putString("os_key", v).apply()
+}
