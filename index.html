@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080b12">
-<title>Mplayer — Video Player</title>
+<meta name="application-name" content="Plyra Player">
+<meta name="description" content="Plyra Player — minimal, local-first media playback prototype.">
+<title>Plyra — Video Player</title>
 <style>
 :root{color-scheme:dark;--bg:#080b12;--panel:#111722;--line:#273244;--muted:#91a0b5;--cyan:#39d9ff;--text:#f2f6fc}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#12243a 0,transparent 48%),var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -19,7 +21,7 @@ footer{text-align:center;color:#6f7e91;font-size:12px;padding:20px}
 </style>
 </head>
 <body>
-<header><div class="brand"><span class="logo">▶</span><span>Mplayer</span></div><span class="pill">PRIVATE · LOCAL PLAYBACK</span></header>
+<header><div class="brand"><span class="logo">▶</span><span>Plyra</span></div><span class="pill">PRIVATE · LOCAL PLAYBACK</span></header>
 <main>
 <div class="heading"><div><h1>Your videos. Your screen.</h1><p>A clean, lightweight player that runs in your browser.</p></div><button class="primary" id="openTop">＋ Open video</button></div>
 <section class="player" id="player">
@@ -40,7 +42,7 @@ footer{text-align:center;color:#6f7e91;font-size:12px;padding:20px}
 <section class="card"><h3>Now playing</h3><div class="now"><div class="thumb">▶</div><div style="min-width:0"><div class="filename" id="filename">No video selected</div><div class="sub" id="details">Choose a video file to begin</div></div></div><div class="hint">Keyboard: <span class="keyboard">Space</span> play/pause · <span class="keyboard">←</span>/<span class="keyboard">→</span> seek · <span class="keyboard">F</span> fullscreen · <span class="keyboard">M</span> mute</div></section>
 <section class="card"><h3>Playback tools</h3><div class="tools"><label>＋ Add subtitles<input id="subtitles" type="file" accept=".vtt,.srt,text/vtt,application/x-subrip"></label><label>▣ Open video<input id="file" type="file" accept="video/*,.mkv,.avi,.mov,.mp4,.webm,.m4v,.ogv,.3gp,.ts,.mpeg,.mpg"></label></div><p class="hint" id="substatus">Subtitles: none loaded</p><p class="hint">Format support depends on your browser's built-in media codecs. MKV/AVI containers may not play in every browser.</p></section>
 </div>
-</main><footer>Mplayer · Lightweight local video playback · No upload, no account, no tracking</footer>
+</main><footer>Plyra Player · Lightweight local video playback · No upload, no account, no tracking</footer>
 <script>
 (()=>{const $=id=>document.getElementById(id),v=$('video'),file=$('file'),welcome=$('welcome');let currentUrl=null,subtitleUrl=null;
 const fmt=s=>{if(!Number.isFinite(s)||s<0)return'00:00';s=Math.floor(s);return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
