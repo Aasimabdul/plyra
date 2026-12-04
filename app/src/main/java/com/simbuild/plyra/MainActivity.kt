@@ -16,8 +16,8 @@ import com.simbuild.plyra.databinding.ActivityMainBinding
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
-import java.util.Locale
 import java.net.URLEncoder
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -26,6 +26,8 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var seeking = false
     private var currentUri: Uri? = null
+    private var lastSavedTime = 0L
+    private val prefs by lazy { getSharedPreferences("plyra_prefs", MODE_PRIVATE) }
     private val speedValues = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
     private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -53,13 +55,15 @@ class MainActivity : AppCompatActivity() {
             listOf("0.5×", "0.75×", "1×", "1.25×", "1.5×", "1.75×", "2×"))
         binding.speedSpinner.setSelection(2)
         binding.speedSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
                 player.rate = speedValues[position]
             }
         }
+        binding.backToHomeButton.setOnClickListener { finish() }
         binding.openButton.setOnClickListener { videoPicker.launch(arrayOf("video/*", "application/octet-stream")) }
         binding.webButton.setOnClickListener { startActivity(Intent(this, WebActivity::class.java)) }
+        binding.moreButton.setOnClickListener { showMoreActions() }
         binding.playButton.setOnClickListener {
             if (player.isPlaying) player.pause()
             else if (currentUri != null) player.play()
@@ -79,7 +83,7 @@ class MainActivity : AppCompatActivity() {
                 if (player.length > 0) player.time = player.length * seekBar.progress / 1000L
                 seeking = false
             }
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {}
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) = Unit
         })
 
         var downX = 0f
@@ -111,21 +115,42 @@ class MainActivity : AppCompatActivity() {
                 else -> true
             }
         }
+
+        val incomingUri = intent?.data
+        if (incomingUri != null) {
+            openMedia(incomingUri)
+            val resumePosition = intent.getLongExtra("resume_position", 0L)
+            if (resumePosition > 0L) handler.postDelayed({ if (::player.isInitialized) player.time = resumePosition }, 900)
+        }
         updateProgress()
     }
 
     private fun openMedia(uri: Uri) {
         currentUri = uri
+        val displayName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Media file"
+        prefs.edit().putString("last_uri", uri.toString()).putString("last_name", displayName).apply()
         val media = Media(libVLC, uri)
         media.setHWDecoderEnabled(true, false)
         media.addOption(":no-video-title-show")
         player.media = media
         media.release()
-        binding.fileName.text = uri.lastPathSegment ?: "Media file"
+        binding.fileName.text = displayName
         binding.emptyState.visibility = android.view.View.GONE
         player.play()
     }
 
+    private fun showMoreActions() {
+        val actions = arrayOf("Add external audio", "Load subtitle file", "Find subtitles online", "Open network media", "Open web browser")
+        AlertDialog.Builder(this).setTitle("More playback options").setItems(actions) { _, index ->
+            when (index) {
+                0 -> audioPicker.launch(arrayOf("audio/*", "application/octet-stream"))
+                1 -> subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain", "*/*"))
+                2 -> findSubtitles()
+                3 -> promptForStreamUrl()
+                4 -> startActivity(Intent(this, WebActivity::class.java))
+            }
+        }.setNegativeButton("Close", null).show()
+    }
 
     private fun findSubtitles() {
         val rawName = currentUri?.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
@@ -207,10 +232,18 @@ class MainActivity : AppCompatActivity() {
                     val time = player.time
                     if (!seeking && length > 0) binding.seekBar.progress = ((time.toDouble() / length) * 1000).toInt()
                     binding.timeText.text = formatTime(time) + " / " + formatTime(length)
+                    if (currentUri != null && kotlin.math.abs(time - lastSavedTime) >= 5_000L) savePlaybackState(time)
                 }
                 handler.postDelayed(this, 500)
             }
         })
+    }
+
+    private fun savePlaybackState(time: Long = if (::player.isInitialized) player.time else 0L) {
+        lastSavedTime = time
+        prefs.edit().putString("last_uri", currentUri?.toString())
+            .putString("last_name", binding.fileName.text?.toString().orEmpty())
+            .putLong("last_time", time.coerceAtLeast(0L)).apply()
     }
 
     private fun formatTime(ms: Long): String {
@@ -220,8 +253,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        super.onStop()
+        if (::player.isInitialized && currentUri != null) savePlaybackState()
         if (::player.isInitialized && player.isPlaying) player.pause()
+        super.onStop()
     }
 
     override fun onDestroy() {
