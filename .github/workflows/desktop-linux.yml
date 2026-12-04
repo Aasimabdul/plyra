@@ -1,0 +1,35 @@
+name: Linux desktop build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt and libVLC development files
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ qt6-base-dev libvlc-dev libvlccore-dev
+      - name: Configure
+        run: cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/desktop --parallel 2
+      - name: Package executable
+        run: |
+          mkdir -p dist/plyra-linux
+          cp build/desktop/plyra dist/plyra-linux/
+          cp README.md dist/plyra-linux/
+          tar -czf dist/plyra-linux-x86_64.tar.gz -C dist plyra-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plyra-linux-x86_64
+          path: dist/plyra-linux-x86_64.tar.gz
