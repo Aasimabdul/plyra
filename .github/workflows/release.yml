@@ -1,0 +1,104 @@
+name: Plyra multi-platform release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plyra-android-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ qt6-base-dev libvlc-dev libvlccore-dev
+      - name: Configure and build
+        run: cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/desktop --parallel 2
+      - name: Package
+        run: |
+          mkdir -p dist/plyra-linux-x86_64
+          cp build/desktop/plyra dist/plyra-linux-x86_64/
+          cp README.md dist/plyra-linux-x86_64/
+          tar -czf plyra-linux-x86_64.tar.gz -C dist plyra-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plyra-linux-x86_64
+          path: plyra-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-vlc
+      - name: Configure and build
+        run: cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/desktop --parallel 2
+      - name: Package
+        run: |
+          mkdir -p dist/plyra-windows-x86_64
+          cp build/desktop/plyra.exe dist/plyra-windows-x86_64/
+          cp /ucrt64/bin/*.dll dist/plyra-windows-x86_64/
+          if [ -d /ucrt64/lib/vlc/plugins ]; then cp -r /ucrt64/lib/vlc dist/plyra-windows-x86_64/; fi
+          cp README.md dist/plyra-windows-x86_64/
+          7z a plyra-windows-x86_64.zip ./dist/plyra-windows-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plyra-windows-x86_64
+          path: plyra-windows-x86_64.zip
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [android, linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: false
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/plyra-android-apk/*.apk
+            dist/plyra-linux-x86_64/*.tar.gz
+            dist/plyra-windows-x86_64/*.zip
