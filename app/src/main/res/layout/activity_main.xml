@@ -1,4 +1,5 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000">
@@ -83,7 +84,7 @@
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:layoutDirection="ltr">
                 <ImageButton android:id="@+id/previous" style="@style/Plyra.IconButton" android:src="@drawable/ic_prev" android:contentDescription="Previous file"/>
                 <ImageButton android:id="@+id/rewind" style="@style/Plyra.IconButton" android:src="@drawable/ic_rewind" android:contentDescription="Seek backward"/>
-                <ImageButton android:id="@+id/play" style="@style/Plyra.IconButton" android:layout_width="64dp" android:src="@drawable/ic_play" android:contentDescription="Play or pause" android:tint="@color/cyan"/>
+                <ImageButton android:id="@+id/play" style="@style/Plyra.IconButton" android:layout_width="64dp" android:src="@drawable/ic_play" android:contentDescription="Play or pause" app:tint="@color/cyan"/>
                 <ImageButton android:id="@+id/forward" style="@style/Plyra.IconButton" android:src="@drawable/ic_forward" android:contentDescription="Seek forward"/>
                 <ImageButton android:id="@+id/next" style="@style/Plyra.IconButton" android:src="@drawable/ic_next" android:contentDescription="Next file"/>
             </LinearLayout>

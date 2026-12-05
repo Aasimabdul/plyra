@@ -1,4 +1,5 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginTop="8dp"
@@ -11,7 +12,7 @@
         android:layout_width="28dp"
         android:layout_height="28dp"
         android:importantForAccessibility="no"
-        android:tint="@color/cyan"/>
+        app:tint="@color/cyan"/>
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
