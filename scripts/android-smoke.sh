@@ -59,7 +59,7 @@ if dump | grep -q "isn't responding"; then tap Wait; fi
 adb logcat -c
 adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; shot home
 xml=$(dump)
-if grep -q 'content-desc="Open media"' <<<"$xml" && grep -q 'text="Folders"' <<<"$xml"; then result PASS home-screen; else result FAIL home-screen; fi
+if grep -q 'content-desc="Open media"' <<<"$xml" && grep -q 'text="Folders"' <<<"$xml" && ! grep -q 'text="Music"' <<<"$xml"; then result PASS home-screen; else result FAIL home-screen; fi
 # Home lists every video and no music.
 if grep -q 'All videos' <<<"$xml" && grep -q 'plyra_multi.mkv' <<<"$xml" && grep -q 'plyra_hevc.mp4' <<<"$xml" &&
    grep -q 'plyra_vp9.webm' <<<"$xml" && ! grep -q 'plyra_external.mp3' <<<"$xml"; then result PASS home-all-videos; else result FAIL home-all-videos; fi
@@ -72,9 +72,6 @@ if grep -q 'plyra_multi.mkv' <<<"$xml" && grep -q 'plyra_external.mp3' <<<"$xml"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 xml=$(dump)
 if grep -q 'text="Movies"' <<<"$xml" && ! grep -q 'plyra_multi.mkv' <<<"$xml"; then result PASS folder-back; else result FAIL folder-back; fi
-tap Music; sleep 1; shot music
-xml=$(dump)
-if grep -q 'plyra_external.mp3' <<<"$xml" && ! grep -q 'plyra_multi.mkv' <<<"$xml"; then result PASS music-tab; else result FAIL music-tab; fi
 tap Home; sleep 1
 
 # Playback from the library goes through content:// URIs.

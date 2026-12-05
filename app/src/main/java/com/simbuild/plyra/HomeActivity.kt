@@ -106,7 +106,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun tabs(): List<TextView> =
-        listOf(binding.tabHome, binding.tabFolders, binding.tabMusic, binding.tabNetwork, binding.tabSettings)
+        listOf(binding.tabHome, binding.tabFolders, binding.tabNetwork, binding.tabSettings)
 
     private fun select(index: Int) {
         tab = index
@@ -115,7 +115,7 @@ class HomeActivity : AppCompatActivity() {
             view.setTextColor(color)
             view.compoundDrawables[1]?.mutate()?.setTint(color)
         }
-        val media = tab <= MUSIC
+        val media = tab <= FOLDERS
         binding.search.visibility = if (media) View.VISIBLE else View.GONE
         binding.refresh.visibility = if (media) View.VISIBLE else View.GONE
         render()
@@ -147,7 +147,6 @@ class HomeActivity : AppCompatActivity() {
             when (tab) {
                 HOME -> homeRows(query)
                 FOLDERS -> folderRows(query)
-                MUSIC -> musicRows(query)
                 NETWORK -> networkRows()
                 else -> settingsRows()
             }
@@ -283,15 +282,6 @@ class HomeActivity : AppCompatActivity() {
         return rows
     }
 
-    private fun musicRows(query: String): List<Row> {
-        if (!Library.hasAccess(this)) return accessRows()
-        val songs = sorted(library.filter { it.isAudio && (it.name.contains(query, true) || it.folder.contains(query, true)) })
-        val rows = mutableListOf(sortHeader("All music", songs.size))
-        rows += songs.map { mediaRow(it, songs) }
-        if (songs.isEmpty()) rows += emptyRow("No music found", "Audio files on this device appear here")
-        return rows
-    }
-
     private fun networkRows(): List<Row> = listOf(
         Row("Open a network URL", "http, https, rtsp, ftp, smb", R.drawable.ic_play) { openUrl() },
         Row("Browse a server", "FTP, SFTP, SMB or NFS folder", R.drawable.ic_folder) {
@@ -356,9 +346,8 @@ class HomeActivity : AppCompatActivity() {
     private companion object {
         const val HOME = 0
         const val FOLDERS = 1
-        const val MUSIC = 2
-        const val NETWORK = 3
-        val TITLES = listOf("Plyra", "Folders", "Music", "Network", "Settings")
+        const val NETWORK = 2
+        val TITLES = listOf("Plyra", "Folders", "Network", "Settings")
         val SORTS = listOf("Newest first", "Name", "Longest first")
     }
 }
