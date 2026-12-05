@@ -9,7 +9,22 @@ shot() { adb exec-out screencap -p > "$out/$1.png"; }
 # waitlog SECONDS REGEX
 waitlog() { for _ in $(seq "$1"); do adb logcat -d -s Plyra:* | grep -Eq "$2" && return 0; sleep 1; done; return 1; }
 check() { if waitlog "$2" "$3"; then result PASS "$1"; else result FAIL "$1"; adb logcat -d -s Plyra:* | tail -8; fi; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml; }
+# uiautomator cannot dump while the player is animating, so never read a stale file. Pause before inspecting the player.
+dump() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null; }
+has() { dump | grep -q "$1"; }
+lastt() { adb logcat -d -s Plyra:* | grep -o ' t=[0-9]*' | tail -1 | cut -d= -f2; }
+key() { adb shell input keyevent "$1"; sleep 2; }
+volume() { adb shell cmd media_session volume --stream 3 --get | sed -n 's/.*volume is \([0-9]*\).*/\1/p'; }
+# True when the screenshot shows the colourful test picture in the middle of the screen.
+video_visible() {
+  shot "$1"
+  python3 -c '
+import sys
+from PIL import Image
+im=Image.open(sys.argv[1]).convert("RGB"); w,h=im.size
+px=im.crop((0,int(h*0.3),w,int(h*0.7))).resize((100,100)).getdata()
+sys.exit(0 if sum(1 for p in px if max(p)>150 and max(p)-min(p)>100)>2000 else 1)' "$out/$1.png"
+}
 # tap TEXT-OR-DESCRIPTION
 tap() {
   local xy
@@ -54,22 +69,46 @@ check embedded-tracks-listed 15 'state=playing .*audio=3 spu=[2-9]'
 sleep 2; shot player-portrait
 adb shell input tap 500 700; sleep 1; shot player-controls
 
-# Switch audio track and subtitle through the real menus.
-dump | grep -q 'content-desc="Audio track"' || adb shell input tap 500 700
-if tap "Audio track"; then shot audio-menu; tap "Track 2" && check audio-track-switch 10 'audio-selected' || result FAIL audio-track-switch; else result FAIL audio-track-switch; fi
+# Switch audio track and subtitle through the real menus. Paused controls stay on screen.
+key KEYCODE_MEDIA_PAUSE
+if tap "Audio track"; then shot audio-menu; tap "Track 2"; fi
+check audio-track-switch 10 'audio-selected id=([0-9]+) current=\1 '
+if tap "Subtitles"; then shot subtitle-menu; tap "Disable"; fi
+check subtitle-off 10 'subtitle-selected id=-1 current=-1 '
+
+before=$(lastt); tap "Seek forward"; adb logcat -c; key KEYCODE_MEDIA_PLAY
+after=$(lastt); echo "seek: $before -> $after"
+[ $((${after:-0} - ${before:-0})) -ge 9000 ] && result PASS seek-forward || result FAIL seek-forward
+
+key KEYCODE_MEDIA_PAUSE
+adb shell cmd media_session volume --stream 3 --set 4 >/dev/null; v0=$(volume)
+adb shell input swipe 810 1500 810 900 400; sleep 2; v1=$(volume); echo "volume: $v0 -> $v1"
+[ "${v1:-0}" -gt "${v0:-99}" ] && result PASS volume-swipe || result FAIL volume-swipe
+
+has 'content-desc="Lock controls"' || { adb shell input tap 540 700; sleep 1; }
+tap "Lock controls"; shot locked
+if ! has 'content-desc="Audio track"' && tap "Unlock controls" && has 'content-desc="Audio track"'; then result PASS lock-controls; else result FAIL lock-controls; fi
 
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1; sleep 3; shot player-landscape
 adb shell settings put system user_rotation 0; sleep 2
 
 # Background and return.
+key KEYCODE_MEDIA_PLAY; adb logcat -c
 adb shell input keyevent KEYCODE_HOME; sleep 3
 check paused-on-background 5 'state=paused'
 adb logcat -c
-adb shell am start -W -n $pkg/.MainActivity >/dev/null; sleep 2
-adb shell input keyevent KEYCODE_MEDIA_PLAY; adb shell input tap 500 700; sleep 1; tap "Play or pause"; sleep 2
+adb shell am start -W -n $pkg/.MainActivity >/dev/null; sleep 4
+video_visible player-returned && result PASS frame-shown-after-return || result INFO "frame-not-redrawn-while-paused"
+key KEYCODE_MEDIA_PLAY
 check resume-after-background 15 'state=playing'
-shot player-resumed
+sleep 2; video_visible player-resumed && result PASS video-after-resume || result FAIL video-after-resume
+
+key KEYCODE_MEDIA_PAUSE
+has 'content-desc="More options"' || { adb shell input tap 540 700; sleep 1; }
+tap "More options" && tap "Picture-in-picture"; sleep 3; shot pip
+adb shell dumpsys activity activities | grep -q 'mWindowingMode=pinned' && result PASS picture-in-picture || result FAIL picture-in-picture
+adb shell am start -W -n $pkg/.MainActivity >/dev/null; sleep 3
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
 adb shell am start -W -n $pkg/.HomeActivity >/dev/null; tap Home; sleep 1; shot home-history

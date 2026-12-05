@@ -21,6 +21,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.GestureDetector
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -373,6 +374,21 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    /** Headset, Bluetooth and keyboard media keys. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!::player.isInitialized || event.repeatCount > 0) return super.onKeyDown(keyCode, event)
+        when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_SPACE ->
+                if (player.isPlaying) player.pause() else play()
+            KeyEvent.KEYCODE_MEDIA_PLAY -> play()
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> player.pause()
+            KeyEvent.KEYCODE_MEDIA_NEXT -> step(1)
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> step(-1)
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return true
+    }
+
     private fun seekTo(target: Long) {
         if (!player.isSeekable) {
             showHint("This stream cannot seek")
@@ -506,7 +522,7 @@ class MainActivity : AppCompatActivity() {
                 tracks.size + 1 -> delayDialog("Audio delay", player.audioDelay) { player.setAudioDelay(it) }
                 else -> if (player.setAudioTrack(tracks[index].id)) {
                     savedAudio = tracks[index].id
-                    logState("audio-selected id=${tracks[index].id}")
+                    logState("audio-selected id=${tracks[index].id} current=${player.audioTrack}")
                 } else toast("Could not switch audio track")
             }
         }
@@ -529,7 +545,7 @@ class MainActivity : AppCompatActivity() {
                 3 -> delayDialog("Subtitle delay", player.spuDelay) { player.setSpuDelay(it) }
                 else -> if (player.setSpuTrack(tracks[index].id)) {
                     savedSubtitle = tracks[index].id
-                    logState("subtitle-selected id=${tracks[index].id}")
+                    logState("subtitle-selected id=${tracks[index].id} current=${player.spuTrack}")
                 } else toast("Could not switch subtitle")
             }
         }
@@ -733,6 +749,8 @@ class MainActivity : AppCompatActivity() {
             attach()
             player.setVideoTrackEnabled(true)
             showControls(true)
+            // A paused player has not drawn on the new surface yet; seeking in place asks for a frame.
+            handler.postDelayed({ if (!player.isReleased && !player.isPlaying && player.isSeekable) player.time = time }, 300)
         }
     }
 

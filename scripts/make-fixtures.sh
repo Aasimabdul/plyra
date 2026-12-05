@@ -5,13 +5,13 @@ out="$1"
 mkdir -p "$out"
 cat > "$out/sample.srt" <<'SRT'
 1
-00:00:00,500 --> 00:00:20,000
+00:00:00,500 --> 00:00:50,000
 PLYRA EMBEDDED SUBTITLE
 SRT
-printf '1\n00:00:00,500 --> 00:00:30,000\nPLYRA EXTERNAL SUBTITLE\n' > "$out/external.srt"
-v='testsrc2=size=640x360:rate=24:duration=40'
-a1='sine=frequency=440:duration=40'
-a2='sine=frequency=880:duration=40'
+printf '1\n00:00:00,500 --> 00:00:50,000\nPLYRA EXTERNAL SUBTITLE\n' > "$out/external.srt"
+v='testsrc2=size=640x360:rate=24:duration=60'
+a1='sine=frequency=440:duration=60'
+a2='sine=frequency=880:duration=60'
 # H.264 in MKV with two audio tracks and an embedded subtitle.
 ffmpeg -loglevel error -y -f lavfi -i "$v" -f lavfi -i "$a1" -f lavfi -i "$a2" -i "$out/sample.srt" \
   -map 0 -map 1 -map 2 -map 3 -c:v libx264 -pix_fmt yuv420p -c:a aac -c:s srt \

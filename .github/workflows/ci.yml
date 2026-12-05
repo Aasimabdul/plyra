@@ -149,7 +149,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/w:ro" archlinux:latest bash -c '
             set -e
-            pacman -Syu --noconfirm --needed xorg-server-xvfb xorg-xauth fontconfig >/dev/null
+            # Base desktop libraries that AppImages expect from the host (see README), plus a test X server.
+            pacman -Syu --noconfirm --needed xorg-server-xvfb xorg-xauth fontconfig freetype2 harfbuzz fribidi libglvnd libx11 libxcb alsa-lib libgpg-error >/dev/null
             cp /w/dist/*.AppImage /tmp/plyra.AppImage; chmod +x /tmp/plyra.AppImage
             export APPIMAGE_EXTRACT_AND_RUN=1
             for f in plyra_multi.mkv plyra_hevc.mp4 plyra_vp9.webm plyra_external.mp3; do
