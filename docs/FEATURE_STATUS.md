@@ -1,4 +1,4 @@
-# Plyra 0.2.0 feature status
+# Plyra 0.3.0 feature status
 
 **Tested** means an automated check or a reviewed screenshot confirmed it. Android tests ran an x86_64 build of the
 release configuration on an Android 14 emulator. The ARM APKs have not been installed on a device, and audible sound
@@ -26,8 +26,9 @@ has not been verified on any platform.
 | Seek buttons, volume swipe, control lock, picture-in-picture | Implemented and tested |
 | Play/pause media keys (injected key events) | Implemented and tested |
 | Double-tap and swipe seek, brightness swipe, previous/next, speed, aspect modes | Implemented but not runtime-tested |
-| Home screen, library listing and playback | Implemented and tested |
-| Library search, sort, folders, refresh; removable storage | Implemented but not runtime-tested |
+| Home screen listing all videos, playback from it | Implemented and tested |
+| Folders tab (open a folder, go back) and Music tab | Implemented and tested |
+| Search, sort, refresh, rescan on media changes; removable storage; very large libraries | Implemented but not runtime-tested |
 | Small-phone and tablet layouts | Implemented and tested (same single-column layout; no tablet-specific design) |
 | FTP browsing and playback | Implemented and tested |
 | HTTP, RTSP URL playback; SFTP, SMB, NFS browsing | Implemented but not runtime-tested |
