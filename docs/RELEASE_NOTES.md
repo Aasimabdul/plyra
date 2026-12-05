@@ -30,7 +30,8 @@ Checksums are in `SHA256SUMS.txt`.
 
 ## What was tested automatically
 
-- Android 14 x86_64 emulator, release build: library playback, audio and subtitle track selection, seeking, lock,
+- Android 14 emulator, x86_64 build of the release configuration (the ARM APKs themselves have not been installed on a
+  device): library playback, audio and subtitle track selection, seeking, lock,
   picture-in-picture, background and return, resume, H.264/MKV, HEVC, VP9, MP3, damaged file, FTP browsing and
   playback, small-phone and tablet sizes.
 - Linux and Windows: the packaged app decodes the same test files and attaches an external subtitle. Linux was
@@ -54,3 +55,5 @@ Checksums are in `SHA256SUMS.txt`.
 
 The packages include libVLC, FFmpeg and (on desktop) Qt. Some bundled VLC modules are GPL, so redistributing these
 binaries must follow the GPL. See `THIRD_PARTY_NOTICES.md`.
+
+Per-feature status: `docs/FEATURE_STATUS.md`.

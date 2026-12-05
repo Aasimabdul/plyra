@@ -4,7 +4,8 @@ A dark, minimal media player for Android, Windows and Linux, built on libVLC. An
 `com.simbuild.plyra`.
 
 Design file: [Plyra — Figma](https://www.figma.com/design/QgmRqrNHAYInG6e2Zqc5AP).
-What is in the current version and what has not been tested: [release notes](docs/RELEASE_NOTES.md).
+What is in the current version and what has not been tested: [release notes](docs/RELEASE_NOTES.md) and
+[feature status](docs/FEATURE_STATUS.md).
 
 ## Install
 
