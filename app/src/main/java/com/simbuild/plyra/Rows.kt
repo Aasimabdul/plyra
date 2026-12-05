@@ -37,7 +37,9 @@ class RowAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             val density = parent.resources.displayMetrics.density
             return HeaderHolder(TextView(parent.context).apply {
                 layoutParams = RecyclerView.LayoutParams(-1, -2)
-                setPadding(0, (20 * density).toInt(), 0, (4 * density).toInt())
+                setPadding(0, (12 * density).toInt(), 0, (4 * density).toInt())
+                minHeight = (48 * density).toInt() // touch target for tappable headers
+                gravity = android.view.Gravity.CENTER_VERTICAL
                 setTextColor(context.getColor(R.color.muted))
                 textSize = 13f
             })
@@ -49,6 +51,8 @@ class RowAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         val row = rows[position]
         if (holder is HeaderHolder) {
             holder.text.text = row.title
+            holder.text.setOnClickListener(row.onClick?.let { action -> View.OnClickListener { action() } })
+            holder.text.isClickable = row.onClick != null
             return
         }
         val b = (holder as ItemHolder).binding

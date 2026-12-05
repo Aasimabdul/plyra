@@ -13,6 +13,7 @@ data class MediaItem(
     val uri: Uri,
     val name: String,
     val folder: String,
+    val path: String,
     val duration: Long,
     val added: Long,
     val isAudio: Boolean
@@ -47,11 +48,13 @@ object Library {
             context.contentResolver.query(collection, columns, null, null, null)?.use { c ->
                 while (c.moveToNext()) {
                     val path = c.getString(2).orEmpty()
+                    val directory = path.substringBeforeLast('/', "")
                     items.add(
                         MediaItem(
                             ContentUris.withAppendedId(collection, c.getLong(0)),
                             c.getString(1) ?: path.substringAfterLast('/'),
-                            path.substringBeforeLast('/', "").substringAfterLast('/').ifEmpty { "Storage" },
+                            directory.substringAfterLast('/').ifEmpty { "Storage" },
+                            directory,
                             c.getLong(3), c.getLong(4), audio
                         )
                     )

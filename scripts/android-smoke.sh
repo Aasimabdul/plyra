@@ -58,9 +58,21 @@ if dump | grep -q "isn't responding"; then tap Wait; fi
 
 adb logcat -c
 adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; shot home
-dump | grep -q 'Open a file' && result PASS home-screen || result FAIL home-screen
-tap Library; sleep 2; shot library
-dump | grep -q 'plyra_multi.mkv' && result PASS library-scan || result FAIL library-scan
+xml=$(dump)
+if grep -q 'content-desc="Open media"' <<<"$xml" && grep -q 'text="Folders"' <<<"$xml" && ! grep -q 'text="Music"' <<<"$xml"; then result PASS home-screen; else result FAIL home-screen; fi
+# Home lists every video and no music.
+if grep -q 'All videos' <<<"$xml" && grep -q 'plyra_multi.mkv' <<<"$xml" && grep -q 'plyra_hevc.mp4' <<<"$xml" &&
+   grep -q 'plyra_vp9.webm' <<<"$xml" && ! grep -q 'plyra_external.mp3' <<<"$xml"; then result PASS home-all-videos; else result FAIL home-all-videos; fi
+
+tap Folders; sleep 1; shot folders
+has 'text="Movies"' && result PASS folders-tab || result FAIL folders-tab
+tap Movies; sleep 1; shot folder-open
+xml=$(dump)
+if grep -q 'plyra_multi.mkv' <<<"$xml" && grep -q 'plyra_external.mp3' <<<"$xml"; then result PASS folder-contents; else result FAIL folder-contents; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1
+xml=$(dump)
+if grep -q 'text="Movies"' <<<"$xml" && ! grep -q 'plyra_multi.mkv' <<<"$xml"; then result PASS folder-back; else result FAIL folder-back; fi
+tap Home; sleep 1
 
 # Playback from the library goes through content:// URIs.
 adb logcat -c
@@ -144,7 +156,7 @@ for spec in "small 640x1280 320" "tablet 1600x2560 320"; do
   adb shell am force-stop $pkg
   adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; shot "$label-home"
   xml=$(dump)
-  if grep -q 'Open a file' <<<"$xml" && grep -q 'text="Settings"' <<<"$xml"; then result PASS "$label-home"; else result FAIL "$label-home"; fi
+  if grep -q 'content-desc="Open media"' <<<"$xml" && grep -q 'text="Folders"' <<<"$xml" && grep -q 'text="Settings"' <<<"$xml"; then result PASS "$label-home"; else result FAIL "$label-home"; fi
   play plyra_hevc.mp4 video/mp4; sleep 5; key KEYCODE_MEDIA_PAUSE; shot "$label-player"
   xml=$(dump); missing=
   for d in "Back" "Lock controls" "More options" "Previous file" "Play or pause" "Next file" "Audio track" "Subtitles" "Playback speed" "Aspect ratio" "Rotate screen"; do

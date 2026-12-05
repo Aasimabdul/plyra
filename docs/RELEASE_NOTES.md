@@ -1,21 +1,30 @@
-# Plyra 0.2.0 (preview)
+# Plyra 0.3.0 (preview)
 
-First packaged release of Plyra, a media player built on libVLC. It is a **preview**: it has been tested on CI
-emulators, containers and runners, not yet on physical phones or PCs.
+A media player built on libVLC. It is a **preview**: it has been tested on CI emulators, containers and runners, not
+yet on physical phones or PCs.
+
+**Updating on Android:** this build is signed with a temporary debug key unless a permanent key was configured, so
+uninstall the previous version first.
+
+## New in 0.3.0
+
+- The Android Home screen lists every video on the device, with continue watching above it.
+- New **Folders** tab. It replaces the old Library tab; songs are listed inside their folders.
+- "Open media" and "Refresh" are buttons at the top of the screen. The list rescans when media on the device changes.
 
 ## Downloads
 
 | Platform | File | Notes |
 |---|---|---|
-| Android 6.0+ (most phones) | `plyra-0.2.0-android-arm64-v8a.apk` | Package `com.simbuild.plyra`, version 0.2.0 (code 2) |
-| Android 6.0+ (older 32-bit phones) | `plyra-0.2.0-android-armeabi-v7a.apk` | Same app, 32-bit |
-| Windows 10/11 x86_64 | `plyra-0.2.0-windows-x86_64.zip` | Unzip anywhere and run `plyra.exe`. Not code-signed, so SmartScreen may warn |
-| Linux x86_64 | `plyra-0.2.0-linux-x86_64.AppImage` | Bundles Qt and VLC. Needs glibc 2.39 or newer |
-| Debian/Ubuntu 24.04 x86_64 | `plyra-0.2.0-linux-amd64.deb` | Uses the system's Qt and VLC |
+| Android 6.0+ (most phones) | `plyra-0.3.0-android-arm64-v8a.apk` | Package `com.simbuild.plyra`, version 0.3.0 (code 3) |
+| Android 6.0+ (older 32-bit phones) | `plyra-0.3.0-android-armeabi-v7a.apk` | Same app, 32-bit |
+| Windows 10/11 x86_64 | `plyra-0.3.0-windows-x86_64.zip` | Unzip anywhere and run `plyra.exe`. Not code-signed, so SmartScreen may warn |
+| Linux x86_64 | `plyra-0.3.0-linux-x86_64.AppImage` | Bundles Qt and VLC. Needs glibc 2.39 or newer |
+| Debian/Ubuntu 24.04 x86_64 | `plyra-0.3.0-linux-amd64.deb` | Uses the system's Qt and VLC |
 
 Checksums are in `SHA256SUMS.txt`.
 
-## Changes
+## Also in this app
 
 - Android: new application icon, edge-to-edge layout, headset/keyboard media keys, local library (videos, music, folders, search, sort), continue watching with progress, audio and
   subtitle track menus, external audio and subtitle files, audio and subtitle delay, subtitle appearance settings,
@@ -31,7 +40,7 @@ Checksums are in `SHA256SUMS.txt`.
 ## What was tested automatically
 
 - Android 14 emulator, x86_64 build of the release configuration (the ARM APKs themselves have not been installed on a
-  device): library playback, audio and subtitle track selection, seeking, lock,
+  device): Home video list, Folders tab, library playback, audio and subtitle track selection, seeking, lock,
   picture-in-picture, background and return, resume, H.264/MKV, HEVC, VP9, MP3, damaged file, FTP browsing and
   playback, small-phone and tablet sizes.
 - Linux and Windows: the packaged app decodes the same test files and attaches an external subtitle. Linux was

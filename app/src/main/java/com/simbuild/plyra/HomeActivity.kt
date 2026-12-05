@@ -1,8 +1,12 @@
 package com.simbuild.plyra
 
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -22,11 +26,10 @@ class HomeActivity : AppCompatActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var tab = 0
     private var library: List<MediaItem> = emptyList()
-    private var scanned = false
+    private var stale = true // true until scanned, and again whenever Android's media index changes
     private var scanning = false
-    private var section = 0 // 0 videos, 1 audio, 2 folders
-    private var folder: String? = null
-    private var sort = 0 // 0 newest, 1 name, 2 longest
+    private var folder: String? = null // path of the folder opened in the Folders tab
+    private var showRecent = false
     private lateinit var backCallback: OnBackPressedCallback
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -37,6 +40,11 @@ class HomeActivity : AppCompatActivity() {
                 // Provider does not offer persistable access; it still plays now.
             }
             PlayQueue.play(this, uri)
+        }
+    }
+    private val mediaObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            stale = true
         }
     }
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -51,8 +59,15 @@ class HomeActivity : AppCompatActivity() {
         binding.root.padForSystemBars()
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
-        tab = savedInstanceState?.getInt("tab") ?: 0
-        tabs().forEachIndexed { index, view -> view.setOnClickListener { select(index) } }
+        tab = savedInstanceState?.getInt("tab") ?: HOME
+        folder = savedInstanceState?.getString("folder")
+        showRecent = savedInstanceState?.getBoolean("recent") ?: false
+        tabs().forEachIndexed { index, view -> view.setOnClickListener { folder = null; select(index) } }
+        binding.openMedia.setOnClickListener { openMedia() }
+        binding.refresh.setOnClickListener { if (Library.hasAccess(this)) scan() else permissionRequest.launch(Library.permissions()) }
+        listOf(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI).forEach {
+            contentResolver.registerContentObserver(it, true, mediaObserver)
+        }
         binding.search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = render()
@@ -60,8 +75,12 @@ class HomeActivity : AppCompatActivity() {
         })
         backCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                if (folder != null) folder = null else tab = 0
-                select(tab)
+                if (folder != null) {
+                    folder = null
+                    select(tab)
+                } else {
+                    select(HOME)
+                }
             }
         }
         onBackPressedDispatcher.addCallback(this, backCallback)
@@ -71,44 +90,48 @@ class HomeActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("tab", tab)
+        outState.putString("folder", folder)
+        outState.putBoolean("recent", showRecent)
     }
 
     override fun onResume() {
         super.onResume()
-        if (Library.hasAccess(this) && !scanned) scan() else render()
+        if (Library.hasAccess(this) && stale) scan() else render()
     }
 
     override fun onDestroy() {
+        contentResolver.unregisterContentObserver(mediaObserver)
         worker.shutdownNow()
         super.onDestroy()
     }
 
     private fun tabs(): List<TextView> =
-        listOf(binding.tabHome, binding.tabLibrary, binding.tabNetwork, binding.tabSettings)
+        listOf(binding.tabHome, binding.tabFolders, binding.tabNetwork, binding.tabSettings)
 
     private fun select(index: Int) {
-        if (index != 1) folder = null
         tab = index
         tabs().forEachIndexed { i, view ->
             val color = getColor(if (i == tab) R.color.cyan else R.color.muted)
             view.setTextColor(color)
             view.compoundDrawables[1]?.mutate()?.setTint(color)
         }
-        binding.title.text = listOf("Plyra", "Library", "Network", "Settings")[tab]
-        binding.search.visibility = if (tab <= 1) View.VISIBLE else View.GONE
+        val media = tab <= FOLDERS
+        binding.search.visibility = if (media) View.VISIBLE else View.GONE
+        binding.refresh.visibility = if (media) View.VISIBLE else View.GONE
         render()
+        binding.list.scrollToPosition(0)
     }
 
     private fun scan() {
         if (scanning) return
         scanning = true
+        stale = false
         render()
         val app = applicationContext
         worker.execute {
             val found = Library.scan(app)
             runOnUiThread {
                 library = found
-                scanned = true
                 scanning = false
                 render()
             }
@@ -117,16 +140,23 @@ class HomeActivity : AppCompatActivity() {
 
     private fun render() {
         if (!::binding.isInitialized) return
-        backCallback.isEnabled = tab != 0 || folder != null
+        backCallback.isEnabled = tab != HOME || folder != null
+        binding.title.text = if (tab == FOLDERS && folder != null) folderName(folder!!) else TITLES[tab]
         val query = binding.search.text.toString().trim()
         adapter.submit(
             when (tab) {
-                0 -> homeRows(query)
-                1 -> libraryRows(query)
-                2 -> networkRows()
+                HOME -> homeRows(query)
+                FOLDERS -> folderRows(query)
+                NETWORK -> networkRows()
                 else -> settingsRows()
             }
         )
+    }
+
+    private fun openMedia() {
+        AlertDialog.Builder(this).setTitle("Open media")
+            .setItems(arrayOf("File from this device", "Network URL")) { _, which -> if (which == 0) openFile() else openUrl() }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun openFile() = picker.launch(arrayOf("video/*", "audio/*", "application/octet-stream", "application/x-matroska"))
@@ -152,82 +182,103 @@ class HomeActivity : AppCompatActivity() {
         if (item.isAudio) R.drawable.ic_audio else R.drawable.ic_video
     ) { PlayQueue.play(this, item.uri, queue.map { it.uri }) }
 
+    private fun folderName(path: String) = path.substringAfterLast('/').ifEmpty { "Storage" }
+
+    private fun sorted(items: List<MediaItem>) = when (store.sort) {
+        1 -> items.sortedBy { it.name.lowercase() }
+        2 -> items.sortedByDescending { it.duration }
+        else -> items.sortedByDescending { it.added }
+    }
+
+    /** Section title that also opens the sort choices. */
+    private fun sortHeader(title: String, count: Int) = Row("$title ($count)  •  ${SORTS[store.sort]}  ▾", header = true) {
+        choose("Sort by", SORTS, store.sort) { store.sort = it }
+    }
+
+    private fun accessRows(): List<Row> = listOf(
+        Row("Allow media access", "Needed to list videos and music on this device. Nothing is uploaded.", R.drawable.ic_folder) {
+            permissionRequest.launch(Library.permissions())
+        },
+        Row("Open a file instead", "No permission needed", R.drawable.ic_add) { openFile() }
+    )
+
+    private fun emptyRow(title: String, detail: String) =
+        if (scanning) Row("Scanning…") else Row(title, detail)
+
     private fun homeRows(query: String): List<Row> {
         val rows = mutableListOf<Row>()
         val history = store.history()
         if (query.isNotEmpty()) {
             val recent = history.filter { it.name.contains(query, true) }
-            val local = library.filter { it.name.contains(query, true) }
+            val local = sorted(library.filter { it.name.contains(query, true) })
             if (recent.isNotEmpty()) {
                 rows += Row("Recently played", header = true)
                 rows += recent.map(::historyRow)
             }
             if (local.isNotEmpty()) {
-                rows += Row("Library", header = true)
+                rows += Row("On this device", header = true)
                 rows += local.map { mediaRow(it, local) }
             }
             if (rows.isEmpty()) rows += Row("Nothing matches “$query”")
             return rows
         }
-        rows += Row("Open a file", "Video or audio from this device", R.drawable.ic_add) { openFile() }
-        rows += Row("Open a network URL", "Play a stream or remote file", R.drawable.ic_network) { openUrl() }
-        if (history.isEmpty()) {
-            rows += Row("Continue watching", header = true)
-            rows += Row("Nothing here yet", "Files you play appear here with their progress")
-            return rows
-        }
-        val unfinished = history.filter { it.position > 0 }
+
+        // Kept short so the video list starts near the top of the screen.
+        val unfinished = history.filter { it.position > 0 }.take(3)
         if (unfinished.isNotEmpty()) {
             rows += Row("Continue watching", header = true)
-            rows += unfinished.take(5).map(::historyRow)
+            rows += unfinished.map(::historyRow)
         }
-        val others = history.filter { it !in unfinished.take(5) }
+        val others = history.filter { it !in unfinished }.take(10)
         if (others.isNotEmpty()) {
-            rows += Row("Recently played", header = true)
-            rows += others.take(10).map(::historyRow)
+            rows += Row("Recently played (${others.size})  ${if (showRecent) "▴" else "▾"}", header = true) {
+                showRecent = !showRecent
+                render()
+            }
+            if (showRecent) rows += others.map(::historyRow)
         }
+
+        if (!Library.hasAccess(this)) {
+            rows += Row("All videos", header = true)
+            return rows + accessRows()
+        }
+        val videos = sorted(library.filter { !it.isAudio })
+        rows += sortHeader("All videos", videos.size)
+        rows += videos.map { mediaRow(it, videos) }
+        if (videos.isEmpty()) rows += emptyRow("No videos found", "Videos on this device appear here. Use + to open a file or URL.")
         return rows
     }
 
-    private fun libraryRows(query: String): List<Row> {
-        if (!Library.hasAccess(this)) return listOf(
-            Row("Allow media access", "Needed to list videos and music on this device. Nothing is uploaded.", R.drawable.ic_folder) {
-                permissionRequest.launch(Library.permissions())
-            },
-            Row("Open a file instead", "No permission needed", R.drawable.ic_add) { openFile() }
-        )
+    private fun folderRows(query: String): List<Row> {
+        if (!Library.hasAccess(this)) return accessRows()
         val rows = mutableListOf<Row>()
-        val sections = listOf("Videos", "Music", "Folders")
-        val sorts = listOf("Newest first", "Name", "Longest first")
-        rows += Row("Show: ${sections[section]}", "Tap to change", R.drawable.ic_library) {
-            section = (section + 1) % 3
-            folder = null
-            render()
+        val open = folder
+        if (open != null) {
+            val files = sorted(library.filter { it.path == open && it.name.contains(query, true) })
+            rows += Row("All folders", "Go back", R.drawable.ic_back) { folder = null; select(FOLDERS) }
+            rows += sortHeader("Files", files.size)
+            rows += files.map { mediaRow(it, files) }
+            if (files.isEmpty()) rows += emptyRow("No matching files", "Refresh if files were added or removed")
+            return rows
         }
-        rows += Row("Sort: ${sorts[sort]}", "Tap to change", R.drawable.ic_settings) {
-            sort = (sort + 1) % 3
-            render()
+        // Grouped by full path, so two folders that share a name stay separate.
+        val folders = library.groupBy { it.path }
+            .filterKeys { folderName(it).contains(query, true) }
+            .toList().sortedBy { folderName(it.first).lowercase() }
+        val names = folders.groupingBy { folderName(it.first) }.eachCount()
+        rows += Row("Folders (${folders.size})", header = true)
+        rows += folders.map { (path, files) ->
+            val videos = files.count { !it.isAudio }
+            val songs = files.size - videos
+            val counts = listOfNotNull(
+                if (videos > 0) "$videos ${if (videos == 1) "video" else "videos"}" else null,
+                if (songs > 0) "$songs ${if (songs == 1) "song" else "songs"}" else null
+            ).joinToString(" • ")
+            val name = folderName(path)
+            val detail = if ((names[name] ?: 0) > 1) "$counts • $path" else counts
+            Row(name, detail, R.drawable.ic_folder) { folder = path; select(FOLDERS) }
         }
-        rows += Row(if (scanning) "Scanning…" else "Refresh library", "${library.size} files indexed", R.drawable.ic_rotate) { scan() }
-
-        var items = library.filter {
-            if (folder != null) it.folder == folder else section == 2 || it.isAudio == (section == 1)
-        }.filter { it.name.contains(query, true) || it.folder.contains(query, true) }
-        items = when (sort) {
-            1 -> items.sortedBy { it.name.lowercase() }
-            2 -> items.sortedByDescending { it.duration }
-            else -> items.sortedByDescending { it.added }
-        }
-        if (section == 2 && folder == null) {
-            rows += Row("Folders", header = true)
-            rows += items.groupBy { it.folder }.toSortedMap(String.CASE_INSENSITIVE_ORDER).map { (name, files) ->
-                Row(name, "${files.size} files", R.drawable.ic_folder) { folder = name; render() }
-            }
-        } else {
-            rows += Row(folder ?: sections[section], header = true)
-            rows += items.map { mediaRow(it, items) }
-        }
-        if (items.isEmpty() && !scanning) rows += Row("No matching media", "Add files to the device, then refresh")
+        if (folders.isEmpty()) rows += emptyRow("No folders found", "Folders that contain videos or music appear here")
         return rows
     }
 
@@ -290,5 +341,13 @@ class HomeActivity : AppCompatActivity() {
             Row("About", header = true),
             Row("Plyra ${packageManager.getPackageInfo(packageName, 0).versionName}", "Playback by libVLC (VideoLAN). $packageName")
         )
+    }
+
+    private companion object {
+        const val HOME = 0
+        const val FOLDERS = 1
+        const val NETWORK = 2
+        val TITLES = listOf("Plyra", "Folders", "Network", "Settings")
+        val SORTS = listOf("Newest first", "Name", "Longest first")
     }
 }
