@@ -3,12 +3,10 @@
 set -euo pipefail
 out="$1"
 mkdir -p "$out"
-cat > "$out/sample.srt" <<'SRT'
-1
-00:00:00,500 --> 00:00:50,000
-PLYRA EMBEDDED SUBTITLE
-SRT
-printf '1\n00:00:00,500 --> 00:00:50,000\nPLYRA EXTERNAL SUBTITLE\n' > "$out/external.srt"
+# One short cue per second, so a subtitle is on screen no matter where playback has seeked to.
+cues() { for i in $(seq 0 59); do printf '%d\n00:00:%02d,000 --> 00:00:%02d,950\n%s\n\n' $((i + 1)) "$i" "$i" "$1"; done; }
+cues 'PLYRA EMBEDDED SUBTITLE' > "$out/sample.srt"
+cues 'PLYRA EXTERNAL SUBTITLE' > "$out/external.srt"
 v='testsrc2=size=640x360:rate=24:duration=60'
 a1='sine=frequency=440:duration=60'
 a2='sine=frequency=880:duration=60'
