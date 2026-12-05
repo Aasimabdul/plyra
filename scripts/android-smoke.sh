@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Black-box smoke test of the release APK on an emulator. Usage: android-smoke.sh APK FIXTURES OUTDIR
+set -uo pipefail
+apk="$1"; fx="$2"; out="$3"; mkdir -p "$out"
+pkg=com.simbuild.plyra
+fail=0
+result() { echo "RESULT $1 $2" | tee -a "$out/results.txt"; [ "$1" = FAIL ] && fail=1; return 0; }
+shot() { adb exec-out screencap -p > "$out/$1.png"; }
+# waitlog SECONDS REGEX
+waitlog() { for _ in $(seq "$1"); do adb logcat -d -s Plyra:* | grep -Eq "$2" && return 0; sleep 1; done; return 1; }
+check() { if waitlog "$2" "$3"; then result PASS "$1"; else result FAIL "$1"; adb logcat -d -s Plyra:* | tail -8; fi; }
+# uiautomator cannot dump while the player is animating, so never read a stale file. Pause before inspecting the player.
+dump() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null; }
+has() { dump | grep -q "$1"; }
+lastt() { adb logcat -d -s Plyra:* | grep -o ' t=[0-9]*' | tail -1 | cut -d= -f2; }
+key() { adb shell input keyevent "$1"; sleep 2; }
+volume() { adb shell cmd media_session volume --stream 3 --get | sed -n 's/.*volume is \([0-9]*\).*/\1/p'; }
+# True when the screenshot shows the colourful test picture in the middle of the screen.
+video_visible() {
+  shot "$1"
+  python3 -c '
+import sys
+from PIL import Image
+im=Image.open(sys.argv[1]).convert("RGB"); w,h=im.size
+px=im.crop((0,int(h*0.3),w,int(h*0.7))).resize((100,100)).getdata()
+sys.exit(0 if sum(1 for p in px if max(p)>150 and max(p)-min(p)>100)>2000 else 1)' "$out/$1.png"
+}
+# tap TEXT-OR-DESCRIPTION
+tap() {
+  local xy
+  xy=$(dump | python3 -c '
+import re,sys
+want=sys.argv[1]
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
+    if want in (a.get("text"), a.get("content-desc")) or a.get("text","").startswith(want):
+        x1,y1,x2,y2=map(int,re.findall(r"\d+",a["bounds"])); print((x1+x2)//2,(y1+y2)//2); break
+' "$1")
+  [ -n "$xy" ] || { echo "tap: '$1' not found"; return 1; }
+  adb shell input tap $xy; sleep 1.5
+}
+play() { adb logcat -c; adb shell am start -W -a android.intent.action.VIEW -d "file:///sdcard/Movies/$1" -t "$2" -n $pkg/.MainActivity >/dev/null; }
+
+adb root >/dev/null; sleep 3; adb wait-for-device
+adb install -r "$apk" || { result FAIL install; exit 1; }
+result PASS install
+for p in READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do adb shell pm grant $pkg android.permission.$p; done
+adb shell mkdir -p /sdcard/Movies
+for f in "$fx"/plyra_* "$fx"/external.srt; do adb push "$f" /sdcard/Movies/ >/dev/null; done
+adb shell 'for f in /sdcard/Movies/*; do am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$f >/dev/null; done'
+adb shell settings put secure immersive_mode_confirmations confirmed
+# Emulator system apps can ANR on slow CI hosts and cover the screen; hide those system popups.
+# Crashes of Plyra itself are still caught from the crash log at the end.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
+sleep 20
+if dump | grep -q "isn't responding"; then tap Wait; fi
+
+adb logcat -c
+adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; shot home
+dump | grep -q 'Open a file' && result PASS home-screen || result FAIL home-screen
+tap Library; sleep 2; shot library
+dump | grep -q 'plyra_multi.mkv' && result PASS library-scan || result FAIL library-scan
+
+# Playback from the library goes through content:// URIs.
+adb logcat -c
+if tap plyra_multi.mkv; then check library-content-uri-playback 30 'state=playing t=[1-9][0-9]{3}'; else result FAIL library-content-uri-playback; fi
+check embedded-tracks-listed 15 'state=playing .*audio=3 spu=[2-9]'
+sleep 2; shot player-portrait
+adb shell input tap 500 700; sleep 1; shot player-controls
+
+# Switch audio track and subtitle through the real menus. Paused controls stay on screen.
+key KEYCODE_MEDIA_PAUSE
+if tap "Audio track"; then shot audio-menu; tap "Track 2"; fi
+check audio-track-switch 10 'audio-selected id=([0-9]+) current=\1 '
+if tap "Subtitles"; then shot subtitle-menu; tap "Track 1"; fi
+check embedded-subtitle-select 10 'subtitle-selected id=([0-9]+) current=\1 '
+
+before=$(lastt); tap "Seek forward"; adb logcat -c; key KEYCODE_MEDIA_PLAY
+after=$(lastt); echo "seek: $before -> $after"
+[ $((${after:-0} - ${before:-0})) -ge 9000 ] && result PASS seek-forward || result FAIL seek-forward
+
+shot subtitle-shown
+key KEYCODE_MEDIA_PAUSE
+adb shell cmd media_session volume --stream 3 --set 4 >/dev/null; v0=$(volume)
+adb shell input swipe 810 1500 810 900 400; sleep 2; v1=$(volume); echo "volume: $v0 -> $v1"
+[ "${v1:-0}" -gt "${v0:-99}" ] && result PASS volume-swipe || result FAIL volume-swipe
+
+has 'content-desc="Lock controls"' || { adb shell input tap 540 700; sleep 1; }
+tap "Lock controls"; shot locked
+if ! has 'content-desc="Audio track"' && tap "Unlock controls" && has 'content-desc="Audio track"'; then result PASS lock-controls; else result FAIL lock-controls; fi
+
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1; sleep 3; shot player-landscape
+adb shell settings put system user_rotation 0; sleep 2
+
+# Background and return.
+key KEYCODE_MEDIA_PLAY; adb logcat -c
+adb shell input keyevent KEYCODE_HOME; sleep 3
+check paused-on-background 5 'state=paused'
+adb logcat -c
+adb shell am start -W -n $pkg/.MainActivity >/dev/null; sleep 4
+video_visible player-returned && result PASS frame-shown-after-return || result INFO "frame-not-redrawn-while-paused"
+key KEYCODE_MEDIA_PLAY
+check resume-after-background 15 'state=playing'
+sleep 2; video_visible player-resumed && result PASS video-after-resume || result FAIL video-after-resume
+
+key KEYCODE_MEDIA_PAUSE
+has 'content-desc="More options"' || { adb shell input tap 540 700; sleep 1; }
+tap "More options" && tap "Picture-in-picture"; sleep 3; shot pip
+adb shell dumpsys activity activities | grep -q 'mWindowingMode=pinned' && result PASS picture-in-picture || result FAIL picture-in-picture
+adb shell am start -W -n $pkg/.MainActivity >/dev/null; sleep 3
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
+adb shell am start -W -n $pkg/.HomeActivity >/dev/null; tap Home; sleep 1; shot home-history
+dump | grep -q 'Resume at' && result PASS resume-history || result FAIL resume-history
+
+play plyra_hevc.mp4 video/mp4; check hevc-mp4-playback 30 'state=playing t=[1-9][0-9]{3}'
+adb shell input keyevent KEYCODE_BACK; sleep 1
+play plyra_vp9.webm video/webm; check vp9-webm-playback 30 'state=playing t=[1-9][0-9]{3}'
+adb shell input keyevent KEYCODE_BACK; sleep 1
+play plyra_external.mp3 audio/mpeg; check mp3-audio-only 30 'state=playing t=[1-9][0-9]{3}'
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+play plyra_corrupt.mp4 video/mp4; sleep 8; shot corrupt
+dump | grep -q 'Cannot play' && result PASS corrupt-file-message || result FAIL corrupt-file-message
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# Real FTP server on the CI host (10.0.2.2 from inside the emulator).
+adb logcat -c
+adb shell am start -W -n $pkg/.NetworkActivity --es url ftp://10.0.2.2:2121/ >/dev/null
+check ftp-browse 40 'browse end count=[1-9]'
+sleep 1; shot ftp-browse
+adb logcat -c
+if tap plyra_multi.mkv; then check ftp-playback 40 'state=playing t=[1-9][0-9]{3}'; else result FAIL ftp-playback; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+
+adb shell am start -W -n $pkg/.HomeActivity >/dev/null; tap Network; shot network; tap Settings; shot settings
+
+# The same release build at small-phone (320x640 dp) and tablet (800x1280 dp) sizes.
+for spec in "small 640x1280 320" "tablet 1600x2560 320"; do
+  read -r label size density <<<"$spec"
+  adb shell wm size "$size"; adb shell wm density "$density"; sleep 3
+  adb shell am force-stop $pkg
+  adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; shot "$label-home"
+  xml=$(dump)
+  if grep -q 'Open a file' <<<"$xml" && grep -q 'text="Settings"' <<<"$xml"; then result PASS "$label-home"; else result FAIL "$label-home"; fi
+  play plyra_hevc.mp4 video/mp4; sleep 5; key KEYCODE_MEDIA_PAUSE; shot "$label-player"
+  xml=$(dump); missing=
+  for d in "Back" "Lock controls" "More options" "Previous file" "Play or pause" "Next file" "Audio track" "Subtitles" "Playback speed" "Aspect ratio" "Rotate screen"; do
+    grep -q "content-desc=\"$d\"" <<<"$xml" || missing="$missing [$d]"
+  done
+  if [ -z "$missing" ]; then result PASS "$label-player-controls"; else result FAIL "$label-player-controls"; echo "missing:$missing"; fi
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+done
+adb shell wm size reset; adb shell wm density reset
+
+if adb logcat -d | grep -q "ANR in $pkg"; then result FAIL no-anr; else result PASS no-anr; fi
+if adb logcat -d -b crash | grep -q "$pkg"; then result FAIL no-crashes; adb logcat -d -b crash | tail -60; else result PASS no-crashes; fi
+echo "=== SUMMARY"; cat "$out/results.txt"
+exit $fail

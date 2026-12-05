@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Plyra
+Comment=Media player powered by libVLC
+Exec=plyra %U
+Icon=plyra
+Terminal=false
+Categories=AudioVideo;Player;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;audio/mpeg;audio/flac;audio/ogg;
