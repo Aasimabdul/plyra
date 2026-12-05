@@ -47,6 +47,17 @@ $null = $p.Handle
 Start-Sleep -Seconds 10
 $p.Refresh()
 Write-Host "RESULT gui alive=$(-not $p.HasExited) title='$($p.MainWindowTitle)'"
+# A picture of the running window, printed into the log so it can be reviewed.
+try {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $full = New-Object System.Drawing.Bitmap($area.Width, $area.Height)
+    [System.Drawing.Graphics]::FromImage($full).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+    $small = New-Object System.Drawing.Bitmap($full, 840, [int](840 * $area.Height / $area.Width))
+    $stream = New-Object System.IO.MemoryStream
+    $small.Save($stream, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    Write-Host "SHOT windows-gui $([Convert]::ToBase64String($stream.ToArray()))"
+} catch { Write-Host "screenshot unavailable: $_" }
 if ($p.HasExited -or $p.MainWindowTitle -notmatch 'Plyra') { $failed = $true; if (-not $p.HasExited) { Show-Windows $p.Id } }
 if (-not $p.HasExited) {
     [void]$p.CloseMainWindow()
