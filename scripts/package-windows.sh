@@ -14,6 +14,13 @@ cp -r "$plugins" "$dist/plugins"
 # VLC's own Qt/skins interface is not used by Plyra (and would drag in a second Qt).
 rm -rf "$dist/plugins/gui" "$dist/plugins/plugins.dat" "$dist/plugins/control" "$dist/plugins/lua"
 
+# Plugins linked to SDL 1.2 (sdl12-compat) load SDL2 at run time and show an error box when it is absent.
+# Plyra does not need them: Windows audio output and still-image decoding have other plugins.
+find "$dist/plugins" -name '*.dll' | while read -r file; do
+  imports=$(objdump -p "$file")
+  if grep -qiE 'DLL Name: SDL(_image)?\.dll' <<<"$imports"; then echo "dropping SDL 1.2 plugin $(basename "$file")"; rm "$file"; fi
+done
+
 # Resolve the real dependency closure of the exe and every plugin; copy only MinGW-provided DLLs.
 find "$dist" -name '*.exe' -o -name '*.dll' | while read -r file; do
   ntldd -R "$file" 2>/dev/null
