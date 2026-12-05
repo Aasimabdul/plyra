@@ -176,6 +176,30 @@ adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE
 
 adb shell am start -W -n $pkg/.HomeActivity >/dev/null; tap Network; shot network; tap Settings; shot settings
 
+# Themes and the glass style. Brightness of the whole screen, 0-255.
+brightness() { python3 -c 'import sys; from PIL import Image,ImageStat; print(int(sum(ImageStat.Stat(Image.open(sys.argv[1]).convert("RGB")).mean)/3))' "$out/$1.png"; }
+themes_ok=1
+for theme in "System Adaptive" "Neon Blue" "AMOLED Black" "Pure White" "Purple Galaxy" "Emerald Forest" "Sunset Amber" "Crimson Red" "Arctic Cyan" "Navy Blue"; do
+  slug=theme-$(echo "$theme" | tr 'A-Z ' 'a-z-')
+  tap Theme; [ "$theme" = "System Adaptive" ] && shot theme-menu
+  tap "$theme"; sleep 2; shot "$slug"
+  has "text=\"$theme\"" || { themes_ok=0; echo "theme not applied: $theme"; }
+  echo "$slug brightness $(brightness "$slug")"
+done
+[ $themes_ok = 1 ] && result PASS themes-selectable || result FAIL themes-selectable
+if [ "$(brightness theme-pure-white)" -gt 190 ] && [ "$(brightness theme-amoled-black)" -lt 40 ]; then result PASS theme-colours; else result FAIL theme-colours; fi
+tap "Liquid Glass"; sleep 2; shot glass-off
+has 'text="Off • translucent' && result PASS glass-toggle || result FAIL glass-toggle
+tap "Liquid Glass"; sleep 2
+tap Theme; tap "Pure White"; sleep 2; tap Home; sleep 2; shot home-light
+tap Settings; tap Theme; tap "Purple Galaxy"; sleep 2; tap Home; sleep 2; shot home-purple
+tap "Change view"; sleep 1; shot menu-sheet
+has 'text="Stack"' && result PASS glass-menu || result FAIL glass-menu
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am force-stop $pkg; adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; tap Settings
+has 'text="Purple Galaxy"' && result PASS theme-remembered || result FAIL theme-remembered
+tap Theme; tap "Navy Blue"; sleep 2
+
 # The same release build at small-phone (320x640 dp) and tablet (800x1280 dp) sizes.
 for spec in "small 640x1280 320" "tablet 1600x2560 320"; do
   read -r label size density <<<"$spec"

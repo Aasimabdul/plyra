@@ -56,12 +56,18 @@ class NetworkActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Themes.apply(this)
         super.onCreate(savedInstanceState)
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.padForSystemBars()
+        styleHome(binding)
         binding.search.visibility = View.GONE
-        (binding.tabHome.parent as View).visibility = View.GONE
+        binding.tabBar.visibility = View.GONE
+        binding.viewMode.visibility = View.GONE
+        binding.refresh.visibility = View.GONE
+        binding.openMedia.visibility = View.GONE
+        binding.list.setPadding(binding.list.paddingLeft, 0, binding.list.paddingRight, 0)
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
 

@@ -16,6 +16,7 @@ class WebActivity : AppCompatActivity() {
     private lateinit var binding: ActivityWebBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Themes.apply(this)
         super.onCreate(savedInstanceState)
         binding = ActivityWebBinding.inflate(layoutInflater)
         setContentView(binding.root)

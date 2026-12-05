@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8.1+ can draw dark navigation buttons, so light themes keep a light bar. -->
+<resources>
+    <style name="Theme.Plyra.SystemLight" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="plyraBg">#FFFFFF</item>
+        <item name="plyraSurface">#F5F5F5</item>
+        <item name="plyraElevated">#EAEAEA</item>
+        <item name="plyraText">#171717</item>
+        <item name="plyraMuted">#666666</item>
+        <item name="plyraAccent">#171717</item>
+        <item name="plyraOnAccent">#FFFFFF</item>
+        <item name="plyraInactive">#888888</item>
+        <item name="plyraSecondary">#E5E5E5</item>
+        <item name="colorPrimary">#171717</item>
+        <item name="colorAccent">#171717</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#171717</item>
+        <item name="android:textColorSecondary">#666666</item>
+        <item name="android:textColorHint">#666666</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="plyraBorder">#2216181D</item>
+        <item name="plyraLight">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="Theme.Plyra.PureWhite" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="plyraBg">#FAFAFC</item>
+        <item name="plyraSurface">#FFFFFF</item>
+        <item name="plyraElevated">#F1F3F7</item>
+        <item name="plyraText">#16181D</item>
+        <item name="plyraMuted">#5E6573</item>
+        <item name="plyraAccent">#2858D8</item>
+        <item name="plyraOnAccent">#FFFFFF</item>
+        <item name="plyraInactive">#8C95A6</item>
+        <item name="plyraSecondary">#E2E7F5</item>
+        <item name="colorPrimary">#2858D8</item>
+        <item name="colorAccent">#2858D8</item>
+        <item name="android:colorBackground">#FAFAFC</item>
+        <item name="android:textColorPrimary">#16181D</item>
+        <item name="android:textColorSecondary">#5E6573</item>
+        <item name="android:textColorHint">#5E6573</item>
+        <item name="android:windowBackground">#FAFAFC</item>
+        <item name="android:statusBarColor">#FAFAFC</item>
+        <item name="android:navigationBarColor">#FAFAFC</item>
+        <item name="plyraBorder">#2216181D</item>
+        <item name="plyraLight">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

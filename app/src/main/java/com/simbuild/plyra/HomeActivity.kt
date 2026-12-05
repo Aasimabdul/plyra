@@ -13,7 +13,6 @@ import android.view.View
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import com.simbuild.plyra.databinding.ActivityHomeBinding
@@ -52,11 +51,13 @@ class HomeActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Themes.apply(this)
         super.onCreate(savedInstanceState)
         store = Store(this)
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.padForSystemBars()
+        styleHome(binding)
         // Two columns on phones, more on wider screens.
         val columns = maxOf(2, resources.configuration.screenWidthDp / 180)
         binding.list.layoutManager = GridLayoutManager(this, columns).apply {
@@ -117,11 +118,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun select(index: Int) {
         tab = index
-        tabs().forEachIndexed { i, view ->
-            val color = getColor(if (i == tab) R.color.cyan else R.color.muted)
-            view.setTextColor(color)
-            view.compoundDrawables[1]?.mutate()?.setTint(color)
-        }
+        highlightTab(tabs(), TAB_ICONS, tab)
         val media = tab <= FOLDERS
         binding.search.visibility = if (media) View.VISIBLE else View.GONE
         binding.refresh.visibility = if (media) View.VISIBLE else View.GONE
@@ -163,9 +160,9 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun openMedia() {
-        AlertDialog.Builder(this).setTitle("Open media")
-            .setItems(arrayOf("File from this device", "Network URL")) { _, which -> if (which == 0) openFile() else openUrl() }
-            .setNegativeButton("Cancel", null).show()
+        glassMenu("Open media", listOf("File from this device", "Network URL"), icons = listOf(R.drawable.ic_folder, R.drawable.ic_network)) {
+            if (it == 0) openFile() else openUrl()
+        }
     }
 
     private fun openFile() = picker.launch(arrayOf("video/*", "audio/*", "application/octet-stream", "application/x-matroska"))
@@ -174,14 +171,15 @@ class HomeActivity : AppCompatActivity() {
         PlayQueue.play(this, Uri.parse(it))
     }
 
-    private fun historyRow(entry: HistoryEntry): Row {
+    private fun historyRow(entry: HistoryEntry, style: Int = STYLE_LIST): Row {
         val progress = if (entry.duration > 0) (entry.position * 1000 / entry.duration).toInt() else -1
         val detail = if (entry.position > 0) "Resume at ${formatTime(entry.position)}" +
             (if (entry.duration > 0) " of ${formatTime(entry.duration)}" else "") else "Played"
-        return Row(entry.name, detail, R.drawable.ic_play, progress, onLongClick = {
-            AlertDialog.Builder(this).setTitle(entry.name).setMessage("Remove from history? The file is not deleted.")
-                .setPositiveButton("Remove") { _, _ -> store.remove(entry.uri); render() }
-                .setNegativeButton("Cancel", null).show()
+        return Row(entry.name, detail, R.drawable.ic_play, progress, style = style, onLongClick = {
+            GlassSheet(
+                this, entry.name, "Remove from history? The file is not deleted.",
+                buttons = listOf(SheetButton("Cancel"), SheetButton("Remove") { store.remove(entry.uri); render() })
+            ).show()
         }) { PlayQueue.play(this, Uri.parse(entry.uri)) }
     }
 
@@ -226,7 +224,7 @@ class HomeActivity : AppCompatActivity() {
             val local = sorted(library.filter { it.name.contains(query, true) })
             if (recent.isNotEmpty()) {
                 rows += Row("Recently played", header = true)
-                rows += recent.map(::historyRow)
+                rows += recent.map { historyRow(it) }
             }
             if (local.isNotEmpty()) {
                 rows += Row("On this device", header = true)
@@ -240,7 +238,7 @@ class HomeActivity : AppCompatActivity() {
         val unfinished = history.filter { it.position > 0 }.take(3)
         if (unfinished.isNotEmpty()) {
             rows += Row("Continue watching", header = true)
-            rows += unfinished.map(::historyRow)
+            rows += unfinished.map { historyRow(it, STYLE_PILL) }
         }
         val others = history.filter { it !in unfinished }.take(10)
         if (others.isNotEmpty()) {
@@ -248,7 +246,7 @@ class HomeActivity : AppCompatActivity() {
                 showRecent = !showRecent
                 render()
             }
-            if (showRecent) rows += others.map(::historyRow)
+            if (showRecent) rows += others.map { historyRow(it) }
         }
 
         if (!Library.hasAccess(this)) {
@@ -309,12 +307,22 @@ class HomeActivity : AppCompatActivity() {
     )
 
     private fun choose(title: String, labels: List<String>, current: Int, onPick: (Int) -> Unit) {
-        AlertDialog.Builder(this).setTitle(title)
-            .setSingleChoiceItems(labels.toTypedArray(), current) { dialog, which ->
-                onPick(which)
-                dialog.dismiss()
-                render()
-            }.setNegativeButton("Cancel", null).show()
+        glassMenu(title, labels, current) {
+            onPick(it)
+            render()
+        }
+    }
+
+    private fun chooseTheme() {
+        val current = Themes.current(this).id
+        GlassSheet(this, "Theme", items = Themes.all.map { theme ->
+            SheetItem(theme.name, checked = theme.id == current, swatch = theme.swatch) {
+                if (theme.id != current) {
+                    store.theme = theme.id
+                    recreate()
+                }
+            }
+        }).show()
     }
 
     private fun settingsRows(): List<Row> {
@@ -324,6 +332,12 @@ class HomeActivity : AppCompatActivity() {
         val margins = listOf(0 to "Bottom", 80 to "Raised", 180 to "High")
         fun onOff(v: Boolean) = if (v) "On" else "Off"
         return listOf(
+            Row("Appearance", header = true),
+            Row("Theme", Themes.current(this).name) { chooseTheme() },
+            Row("Liquid Glass", onOff(store.glass) + " • translucent cards, menus and tab bar") {
+                store.glass = !store.glass
+                recreate()
+            },
             Row("Playback", header = true),
             Row("Resume where you stopped", onOff(store.resume)) { store.resume = !store.resume; render() },
             Row("Hardware decoding", onOff(store.hardwareDecoding) + " • software is used automatically as a fallback") {
@@ -363,5 +377,6 @@ class HomeActivity : AppCompatActivity() {
         val TITLES = listOf("Plyra", "Folders", "Network", "Settings")
         val SORTS = listOf("Newest first", "Name", "Longest first")
         val VIEWS = listOf("List", "Stack", "Grid") // order matches the STYLE_ constants
+        val TAB_ICONS = listOf(R.drawable.ic_home, R.drawable.ic_folder, R.drawable.ic_network, R.drawable.ic_settings)
     }
 }

@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from MuPlayer's ten palettes. Views refer to the plyra* attributes, never to fixed colours. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.Plyra.NavyBlue" parent="Theme.AppCompat.NoActionBar">
+        <item name="plyraBg">#101820</item>
+        <item name="plyraSurface">#1B2938</item>
+        <item name="plyraElevated">#24364A</item>
+        <item name="plyraText">#F4F7FC</item>
+        <item name="plyraMuted">#A0B2C6</item>
+        <item name="plyraAccent">#4D8DFF</item>
+        <item name="plyraOnAccent">#101820</item>
+        <item name="plyraInactive">#6B7F96</item>
+        <item name="plyraSecondary">#244A73</item>
+        <item name="colorPrimary">#4D8DFF</item>
+        <item name="colorAccent">#4D8DFF</item>
+        <item name="android:colorBackground">#101820</item>
+        <item name="android:textColorPrimary">#F4F7FC</item>
+        <item name="android:textColorSecondary">#A0B2C6</item>
+        <item name="android:textColorHint">#A0B2C6</item>
+        <item name="android:windowBackground">#101820</item>
+        <item name="android:statusBarColor">#101820</item>
+        <item name="android:navigationBarColor">#101820</item>
+        <item name="plyraBorder">#334D8DFF</item>
+        <item name="plyraLight">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Plyra.SystemDark" parent="Theme.AppCompat.NoActionBar">
+        <item name="plyraBg">#000000</item>
+        <item name="plyraSurface">#161616</item>
+        <item name="plyraElevated">#222222</item>
+        <item name="plyraText">#FFFFFF</item>
+        <item name="plyraMuted">#A0A0A0</item>
+        <item name="plyraAccent">#FFFFFF</item>
+        <item name="plyraOnAccent">#000000</item>
+        <item name="plyraInactive">#737373</item>
+        <item name="plyraSecondary">#333333</item>
+        <item name="colorPrimary">#FFFFFF</item>
+        <item name="colorAccent">#FFFFFF</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#A0A0A0</item>
+        <item name="android:textColorHint">#A0A0A0</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="plyraBorder">#33FFFFFF</item>
+        <item name="plyraLight">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Plyra.SystemLight" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="plyraBg">#FFFFFF</item>
+        <item name="plyraSurface">#F5F5F5</item>
+        <item name="plyraElevated">#EAEAEA</item>
+        <item name="plyraText">#171717</item>
+        <item name="plyraMuted">#666666</item>
+        <item name="plyraAccent">#171717</item>
+        <item name="plyraOnAccent">#FFFFFF</item>
+        <item name="plyraInactive">#888888</item>
+        <item name="plyraSecondary">#E5E5E5</item>
+        <item name="colorPrimary">#171717</item>
+        <item name="colorAccent">#171717</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#171717</item>
+        <item name="android:textColorSecondary">#666666</item>
+        <item name="android:textColorHint">#666666</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="plyraBorder">#2216181D</item>
+        <item name="plyraLight">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Theme.Plyra.NeonBlue" parent="Theme.AppCompat.NoActionBar">
+        <item name="plyraBg">#050B14</item>
+        <item name="plyraSurface">#0D1828</item>
+        <item name="plyraElevated">#14243B</item>
+        <item name="plyraText">#F2F8FF</item>
+        <item name="plyraMuted">#8DA8C8</item>
+        <item name="plyraAccent">#36D9FF</item>
+        <item name="plyraOnAccent">#050B14</item>
+        <item name="plyraInactive">#4A6B8F</item>
+        <item name="plyraSecondary">#0077B6</item>
+        <item name="colorPrimary">#36D9FF</item>
+        <item name="colorAccent">#36D9FF</item>
+        <item name="android:colorBackground">#050B14</item>
+        <item name="android:textColorPrimary">#F2F8FF</item>
+        <item name="android:textColorSecondary">#8DA8C8</item>
+        <item name="android:textColorHint">#8DA8C8</item>
+        <item name="android:windowBackground">#050B14</item>
+        <item name="android:statusBarColor">#050B14</item>
+        <item name="android:navigationBarColor">#050B14</item>
+        <item name="plyraBorder">#3336D9FF</item>
+        <item name="plyraLight">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Plyra.Amoled" parent="Theme.AppCompat.NoActionBar">
+        <item name="plyraBg">#000000</item>
+        <item name="plyraSurface">#080808</item>
+        <item name="plyraElevated">#141414</item>
+        <item name="plyraText">#FFFFFF</item>
+        <item name="plyraMuted">#888888</item>
+        <item name="plyraAccent">#FFFFFF</item>
+        <item name="plyraOnAccent">#000000</item>
+        <item name="plyraInactive">#555555</item>
+        <item name="plyraSecondary">#222222</item>
+        <item name="colorPrimary">#FFFFFF</item>
+        <item name="colorAccent">#FFFFFF</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#888888</item>
+        <item name="android:textColorHint">#888888</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="plyraBorder">#33FFFFFF</item>
+        <item name="plyraLight">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Plyra.PureWhite" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="plyraBg">#FAFAFC</item>
+        <item name="plyraSurface">#FFFFFF</item>
+        <item name="plyraElevated">#F1F3F7</item>
+        <item name="plyraText">#16181D</item>
+        <item name="plyraMuted">#5E6573</item>
+        <item name="plyraAccent">#2858D8</item>
+        <item name="plyraOnAccent">#FFFFFF</item>
+        <item name="plyraInactive">#8C95A6</item>
+        <item name="plyraSecondary">#E2E7F5</item>
+        <item name="colorPrimary">#2858D8</item>
+        <item name="colorAccent">#2858D8</item>
+        <item name="android:colorBackground">#FAFAFC</item>
+        <item name="android:textColorPrimary">#16181D</item>
+        <item name="android:textColorSecondary">#5E6573</item>
+        <item name="android:textColorHint">#5E6573</item>
+        <item name="android:windowBackground">#FAFAFC</item>
+        <item name="android:statusBarColor">#FAFAFC</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="plyraBorder">#2216181D</item>
+        <item name="plyraLight">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Theme.Plyra.PurpleGalaxy" parent="Theme.AppCompat.NoActionBar">
+        <item name="plyraBg">#100B1B</item>
+        <item name="plyraSurface">#1D1530</item>
+        <item name="plyraElevated">#2B2045</item>
+        <item name="plyraText">#F8F3FF</item>
+        <item name="plyraMuted">#A899C2</item>
+        <item name="plyraAccent">#D6BFFF</item>
+        <item name="plyraOnAccent">#100B1B</item>
+        <item name="plyraInactive">#635280</item>
+        <item name="plyraSecondary">#7C52D9</item>
+        <item name="colorPrimary">#D6BFFF</item>
+        <item name="colorAccent">#D6BFFF</item>
+        <item name="android:colorBackground">#100B1B</item>
+        <item name="android:textColorPrimary">#F8F3FF</item>
+        <item name="android:textColorSecondary">#A899C2</item>
+        <item name="android:textColorHint">#A899C2</item>
+        <item name="android:windowBackground">#100B1B</item>
+        <item name="android:statusBarColor">#100B1B</item>
+        <item name="android:navigationBarColor">#100B1B</item>
+        <item name="plyraBorder">#33D6BFFF</item>
+        <item name="plyraLight">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Plyra.EmeraldForest" parent="Theme.AppCompat.NoActionBar">
+        <item name="plyraBg">#0A1713</item>
+        <item name="plyraSurface">#14251F</item>
+        <item name="plyraElevated">#1F382F</item>
+        <item name="plyraText">#F0FFF8</item>
+        <item name="plyraMuted">#8CB3A3</item>
+        <item name="plyraAccent">#75F0C8</item>
+        <item name="plyraOnAccent">#0A1713</item>
+        <item name="plyraInactive">#4A7565</item>
+        <item name="plyraSecondary">#209E78</item>
+        <item name="colorPrimary">#75F0C8</item>
+        <item name="colorAccent">#75F0C8</item>
+        <item name="android:colorBackground">#0A1713</item>
+        <item name="android:textColorPrimary">#F0FFF8</item>
+        <item name="android:textColorSecondary">#8CB3A3</item>
+        <item name="android:textColorHint">#8CB3A3</item>
+        <item name="android:windowBackground">#0A1713</item>
+        <item name="android:statusBarColor">#0A1713</item>
+        <item name="android:navigationBarColor">#0A1713</item>
+        <item name="plyraBorder">#3375F0C8</item>
+        <item name="plyraLight">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Plyra.SunsetAmber" parent="Theme.AppCompat.NoActionBar">
+        <item name="plyraBg">#17100D</item>
+        <item name="plyraSurface">#291C16</item>
+        <item name="plyraElevated">#3D2A20</item>
+        <item name="plyraText">#FFF8F0</item>
+        <item name="plyraMuted">#C4A897</item>
+        <item name="plyraAccent">#FFD27D</item>
+        <item name="plyraOnAccent">#17100D</item>
+        <item name="plyraInactive">#826857</item>
+        <item name="plyraSecondary">#C77C1E</item>
+        <item name="colorPrimary">#FFD27D</item>
+        <item name="colorAccent">#FFD27D</item>
+        <item name="android:colorBackground">#17100D</item>
+        <item name="android:textColorPrimary">#FFF8F0</item>
+        <item name="android:textColorSecondary">#C4A897</item>
+        <item name="android:textColorHint">#C4A897</item>
+        <item name="android:windowBackground">#17100D</item>
+        <item name="android:statusBarColor">#17100D</item>
+        <item name="android:navigationBarColor">#17100D</item>
+        <item name="plyraBorder">#33FFD27D</item>
+        <item name="plyraLight">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Plyra.CrimsonRed" parent="Theme.AppCompat.NoActionBar">
+        <item name="plyraBg">#160C10</item>
+        <item name="plyraSurface">#26151B</item>
+        <item name="plyraElevated">#3B202A</item>
+        <item name="plyraText">#FFF4F6</item>
+        <item name="plyraMuted">#C29BA4</item>
+        <item name="plyraAccent">#FF8494</item>
+        <item name="plyraOnAccent">#160C10</item>
+        <item name="plyraInactive">#805762</item>
+        <item name="plyraSecondary">#C4283C</item>
+        <item name="colorPrimary">#FF8494</item>
+        <item name="colorAccent">#FF8494</item>
+        <item name="android:colorBackground">#160C10</item>
+        <item name="android:textColorPrimary">#FFF4F6</item>
+        <item name="android:textColorSecondary">#C29BA4</item>
+        <item name="android:textColorHint">#C29BA4</item>
+        <item name="android:windowBackground">#160C10</item>
+        <item name="android:statusBarColor">#160C10</item>
+        <item name="android:navigationBarColor">#160C10</item>
+        <item name="plyraBorder">#33FF8494</item>
+        <item name="plyraLight">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Plyra.ArcticCyan" parent="Theme.AppCompat.NoActionBar">
+        <item name="plyraBg">#09151A</item>
+        <item name="plyraSurface">#12252C</item>
+        <item name="plyraElevated">#1C3742</item>
+        <item name="plyraText">#F1FCFF</item>
+        <item name="plyraMuted">#8BB1BC</item>
+        <item name="plyraAccent">#8CEEFF</item>
+        <item name="plyraOnAccent">#09151A</item>
+        <item name="plyraInactive">#4C727D</item>
+        <item name="plyraSecondary">#189CB3</item>
+        <item name="colorPrimary">#8CEEFF</item>
+        <item name="colorAccent">#8CEEFF</item>
+        <item name="android:colorBackground">#09151A</item>
+        <item name="android:textColorPrimary">#F1FCFF</item>
+        <item name="android:textColorSecondary">#8BB1BC</item>
+        <item name="android:textColorHint">#8BB1BC</item>
+        <item name="android:windowBackground">#09151A</item>
+        <item name="android:statusBarColor">#09151A</item>
+        <item name="android:navigationBarColor">#09151A</item>
+        <item name="plyraBorder">#338CEEFF</item>
+        <item name="plyraLight">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Plyra" parent="Theme.Plyra.NavyBlue"/>
+</resources>

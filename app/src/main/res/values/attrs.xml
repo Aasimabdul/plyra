@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="plyraBg" format="color"/>
+    <attr name="plyraSurface" format="color"/>
+    <attr name="plyraElevated" format="color"/>
+    <attr name="plyraText" format="color"/>
+    <attr name="plyraMuted" format="color"/>
+    <attr name="plyraAccent" format="color"/>
+    <attr name="plyraOnAccent" format="color"/>
+    <attr name="plyraInactive" format="color"/>
+    <attr name="plyraSecondary" format="color"/>
+    <attr name="plyraBorder" format="color"/>
+    <attr name="plyraLight" format="boolean"/>
+</resources>

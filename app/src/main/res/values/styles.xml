@@ -1,27 +1,19 @@
 <resources>
-    <style name="Theme.Plyra" parent="Theme.AppCompat.NoActionBar">
-        <item name="colorPrimary">@color/cyan</item>
-        <item name="colorAccent">@color/cyan</item>
-        <item name="android:windowBackground">@color/navy</item>
-        <item name="android:textColorPrimary">@color/text</item>
-        <item name="android:statusBarColor">@color/navy</item>
-        <item name="android:navigationBarColor">@color/navy</item>
-    </style>
     <style name="Plyra.IconButton" parent="">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
         <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
         <item name="android:scaleType">center</item>
-        <item name="tint">@color/text</item>
+        <item name="tint">?attr/plyraText</item>
     </style>
     <style name="Plyra.Tab" parent="">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingTop">6dp</item>
         <item name="android:textSize">12sp</item>
-        <item name="android:textColor">@color/muted</item>
+        <item name="android:textColor">?attr/plyraMuted</item>
         <item name="android:background">?attr/selectableItemBackground</item>
     </style>
 </resources>

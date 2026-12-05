@@ -4,7 +4,6 @@ import android.app.Activity
 import android.text.InputType
 import android.widget.EditText
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
 import org.videolan.libvlc.Dialog
 import org.videolan.libvlc.LibVLC
 
@@ -27,20 +26,20 @@ object VlcDialogs {
                     addView(user)
                     addView(password)
                 }
-                AlertDialog.Builder(activity).setTitle(dialog.title).setView(box)
-                    .setPositiveButton("Sign in") { _, _ -> dialog.postLogin(user.text.toString(), password.text.toString(), false) }
-                    .setNegativeButton("Cancel") { _, _ -> dialog.dismiss() }
-                    .setOnCancelListener { dialog.dismiss() }
-                    .show()
+                GlassSheet(
+                    activity, dialog.title, content = box,
+                    buttons = listOf(
+                        SheetButton("Cancel") { dialog.dismiss() },
+                        SheetButton("Sign in") { dialog.postLogin(user.text.toString(), password.text.toString(), false) }
+                    )
+                ).show().dialog.setOnCancelListener { dialog.dismiss() }
             }
 
             override fun onDisplay(dialog: Dialog.QuestionDialog) {
-                val builder = AlertDialog.Builder(activity).setTitle(dialog.title).setMessage(dialog.text)
-                    .setNegativeButton("Cancel") { _, _ -> dialog.dismiss() }
-                    .setOnCancelListener { dialog.dismiss() }
-                dialog.action1Text?.takeIf { it.isNotEmpty() }?.let { builder.setPositiveButton(it) { _, _ -> dialog.postAction(1) } }
-                dialog.action2Text?.takeIf { it.isNotEmpty() }?.let { builder.setNeutralButton(it) { _, _ -> dialog.postAction(2) } }
-                builder.show()
+                val buttons = mutableListOf(SheetButton("Cancel") { dialog.dismiss() })
+                dialog.action1Text?.takeIf { it.isNotEmpty() }?.let { buttons.add(SheetButton(it) { dialog.postAction(1) }) }
+                dialog.action2Text?.takeIf { it.isNotEmpty() }?.let { buttons.add(SheetButton(it) { dialog.postAction(2) }) }
+                GlassSheet(activity, dialog.title, dialog.text, buttons = buttons).show().dialog.setOnCancelListener { dialog.dismiss() }
             }
 
             override fun onDisplay(dialog: Dialog.ProgressDialog) = Unit

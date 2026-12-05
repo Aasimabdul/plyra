@@ -63,6 +63,12 @@ class Store(context: Context) {
     var view: Int // Home videos: STYLE_LIST, STYLE_STACK or STYLE_GRID
         get() = prefs.getInt("view", STYLE_LIST)
         set(v) = prefs.edit().putInt("view", v).apply()
+    var theme: String // one of Themes.all
+        get() = prefs.getString("theme", "navy_blue") ?: "navy_blue"
+        set(v) = prefs.edit().putString("theme", v).apply()
+    var glass: Boolean // MuPlayer's "Liquid Glass" translucent surfaces
+        get() = prefs.getBoolean("glass", true)
+        set(v) = prefs.edit().putBoolean("glass", v).apply()
     var seekSeconds: Int
         get() = prefs.getInt("seek", 10)
         set(v) = prefs.edit().putInt("seek", v).apply()
