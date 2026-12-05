@@ -51,8 +51,9 @@ public:
     explicit PlyraWindow(const QStringList &vlcArgs) {
         setWindowTitle("Plyra");
         setWindowIcon(makeIcon());
-        resize(1100, 700);
         setMinimumSize(640, 420);
+        // Never open larger than the screen (the margin leaves room for the title bar and borders).
+        resize(QSize(1100, 700).boundedTo(screen()->availableGeometry().size() - QSize(40, 60)));
         setAcceptDrops(true);
         buildUi();
 
@@ -249,11 +250,11 @@ private:
         bottom->addLayout(seekRow);
 
         auto *controls = new QHBoxLayout;
-        button(controls, "⏮", "Previous file", [this] { step(-1); });
+        button(controls, "Prev", "Previous file", [this] { step(-1); });
         button(controls, "−10s", "Back 10 seconds (Left)", [this] { seekBy(-10000); });
         play_ = button(controls, "Play", "Play or pause (Space)", [this] { togglePlay(); });
         button(controls, "+10s", "Forward 10 seconds (Right)", [this] { seekBy(10000); });
-        button(controls, "⏭", "Next file", [this] { step(1); });
+        button(controls, "Next", "Next file", [this] { step(1); });
         controls->addStretch();
         button(controls, "Audio", "Audio track, external audio and delay", [this] { trackMenu(false); });
         button(controls, "Subtitles", "Subtitle track, external file and delay", [this] { trackMenu(true); });

@@ -17,7 +17,7 @@ Checksums are in `SHA256SUMS.txt`.
 
 ## Changes
 
-- Android: local library (videos, music, folders, search, sort), continue watching with progress, audio and
+- Android: new application icon, edge-to-edge layout, headset/keyboard media keys, local library (videos, music, folders, search, sort), continue watching with progress, audio and
   subtitle track menus, external audio and subtitle files, audio and subtitle delay, subtitle appearance settings,
   playback speed, aspect modes, seek, volume and brightness gestures, control lock, picture-in-picture,
   network URL playback, FTP/SMB folder browsing, LAN discovery, Chromecast output, optional OpenSubtitles download
@@ -28,12 +28,22 @@ Checksums are in `SHA256SUMS.txt`.
 - Windows and Linux: new desktop player with playlist/recent list, track menus, external files, delays, speed,
   aspect ratio, fullscreen, resume and keyboard shortcuts.
 
+## What was tested automatically
+
+- Android 14 x86_64 emulator, release build: library playback, audio and subtitle track selection, seeking, lock,
+  picture-in-picture, background and return, resume, H.264/MKV, HEVC, VP9, MP3, damaged file, FTP browsing and
+  playback, small-phone and tablet sizes.
+- Linux and Windows: the packaged app decodes the same test files and attaches an external subtitle. Linux was
+  tested in clean Ubuntu (.deb) and Arch (AppImage) containers, Windows with a clean `PATH`.
+
 ## Known limitations
 
 - **Android updates:** unless the release was signed with a permanent key, each build has its own debug key and you
   must uninstall the old version before installing a new one.
-- Not tested on physical devices: hardware decoding, 4K, Bluetooth, SMB, UPnP discovery, Chromecast, OpenSubtitles
-  download, external track loading on Android, delay adjustment, subtitle styling, brightness gesture.
+- **Audible sound has not been verified on any platform**; the test machines have no real audio output.
+- Not tested at all: hardware decoding and 4K on real devices, headset and Bluetooth buttons, SMB, UPnP discovery,
+  Chromecast, OpenSubtitles download, external audio and subtitle loading on Android, delay adjustment, speed and
+  aspect controls, subtitle styling, brightness and double-tap gestures, long playback sessions.
 - Codec support depends on libVLC and the device; not every 4K file will play smoothly.
 - DLNA media servers can be browsed, but sending playback to a DLNA TV is not supported (libVLC 3 limitation).
 - Matching subtitle files are not auto-detected for files opened from the Android library or file picker.
