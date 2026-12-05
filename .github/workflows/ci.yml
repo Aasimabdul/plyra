@@ -110,3 +110,129 @@ jobs:
         with:
           name: android-screenshots
           path: shots
+
+  linux:
+    needs: fixtures
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: fixtures, path: fixtures }
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ file dpkg-dev qt6-base-dev libvlc-dev libvlccore-dev \
+            vlc-plugin-base vlc-plugin-video-output qt6-qpa-plugins
+      - name: Build
+        run: |
+          cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build/desktop --parallel
+      - name: Package .deb and AppImage
+        run: |
+          version=$(sed -n 's/^project(PlyraDesktop VERSION \([0-9.]*\).*/\1/p' desktop/CMakeLists.txt)
+          (cd build/desktop && cpack -G DEB)
+          scripts/package-appimage.sh "$version"
+          cp build/desktop/*.deb dist/
+          dpkg-deb -I dist/*.deb
+          ls -l dist
+      - name: Test .deb in a clean Ubuntu container (declared dependencies only)
+        run: |
+          docker run --rm -v "$PWD:/w:ro" ubuntu:24.04 bash -c '
+            set -e; export DEBIAN_FRONTEND=noninteractive
+            apt-get update -q >/dev/null
+            apt-get install -y -q --no-install-recommends /w/dist/*.deb xvfb xauth >/dev/null
+            for f in plyra_multi.mkv plyra_hevc.mp4 plyra_vp9.webm plyra_external.mp3; do
+              if xvfb-run -a timeout 60 plyra --selftest /w/fixtures/$f /tmp/r /w/fixtures/external.srt; then :; else cat /tmp/r || true; exit 1; fi
+              echo "RESULT deb $f $(cat /tmp/r)"
+            done'
+      - name: Test AppImage in a clean Arch Linux container (no VLC or Qt installed)
+        run: |
+          docker run --rm -v "$PWD:/w:ro" archlinux:latest bash -c '
+            set -e
+            pacman -Syu --noconfirm --needed xorg-server-xvfb xorg-xauth fontconfig >/dev/null
+            cp /w/dist/*.AppImage /tmp/plyra.AppImage; chmod +x /tmp/plyra.AppImage
+            export APPIMAGE_EXTRACT_AND_RUN=1
+            for f in plyra_multi.mkv plyra_hevc.mp4 plyra_vp9.webm plyra_external.mp3; do
+              Xvfb :99 >/dev/null 2>&1 & X=$!; sleep 2
+              if DISPLAY=:99 timeout 90 /tmp/plyra.AppImage --selftest /w/fixtures/$f /tmp/r /w/fixtures/external.srt; then :; else cat /tmp/r || true; exit 1; fi
+              echo "RESULT appimage-arch $f $(cat /tmp/r)"
+              kill $X; wait $X || true
+            done'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plyra-linux
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+          if-no-files-found: error
+
+  windows:
+    needs: fixtures
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: fixtures, path: fixtures }
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-vlc
+            mingw-w64-ucrt-x86_64-ntldd
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          cmake -S desktop -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/desktop --parallel
+      - name: Package with runtime dependencies
+        shell: msys2 {0}
+        run: |
+          version=$(sed -n 's/^project(PlyraDesktop VERSION \([0-9.]*\).*/\1/p' desktop/CMakeLists.txt)
+          scripts/package-windows.sh "$version"
+      - name: Zip
+        shell: pwsh
+        run: |
+          $dir = (Get-ChildItem dist -Directory | Select-Object -First 1)
+          Compress-Archive -Path $dir.FullName -DestinationPath "dist/$($dir.Name).zip"
+          Get-ChildItem dist/*.zip | ForEach-Object { "SIZE $($_.Name) $($_.Length) bytes" }
+      - name: Test the package with a clean PATH
+        shell: pwsh
+        run: ./scripts/test-windows.ps1 -Zip (Get-ChildItem dist/*.zip).FullName -Fixtures fixtures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plyra-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    # Publishes only from main, only after every build and runtime test above passed, and never overwrites a release.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [android, android-emulator, linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: plyra-android, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: plyra-linux, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: plyra-windows, path: dist }
+      - name: Create the release if this version has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists; not touching it"; exit 0
+          fi
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          { cat docs/RELEASE_NOTES.md; echo; echo '## Files'; echo; (cd dist && ls -l | awk 'NR>1 {printf "- `%s` — %.1f MB\n", $9, $5/1000000}'); } > notes.md
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Plyra $version (preview)" --notes-file notes.md --prerelease

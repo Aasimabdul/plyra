@@ -557,6 +557,10 @@ int main(int argc, char **argv) {
     // Portable package layout: plugins\ sits next to plyra.exe.
     const auto plugins = QCoreApplication::applicationDirPath() + "/plugins";
     if (QDir(plugins).exists()) qputenv("VLC_PLUGIN_PATH", QDir::toNativeSeparators(plugins).toLocal8Bit());
+#elif defined(Q_OS_LINUX)
+    // AppImage layout: the bundled VLC plugins live inside the mounted image.
+    const auto bundled = qEnvironmentVariable("APPDIR") + "/usr/lib/vlc/plugins";
+    if (!qEnvironmentVariableIsEmpty("APPDIR") && QDir(bundled).exists()) qputenv("VLC_PLUGIN_PATH", QFile::encodeName(bundled));
 #endif
     const auto args = QApplication::arguments();
     const bool selfTest = args.value(1) == "--selftest";

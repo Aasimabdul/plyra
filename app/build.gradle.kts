@@ -11,6 +11,8 @@ val keystorePath: String? = System.getenv("PLYRA_KEYSTORE_FILE")?.takeIf { it.is
 android {
     namespace = "com.simbuild.plyra"
     compileSdk = 35
+    // Point AGP at an installed NDK (CI provides one) so native libraries get their debug symbols stripped.
+    System.getenv("ANDROID_NDK_HOME")?.let { ndkPath = it }
     defaultConfig {
         applicationId = "com.simbuild.plyra"
         minSdk = 23

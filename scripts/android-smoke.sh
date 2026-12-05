@@ -34,6 +34,12 @@ adb shell mkdir -p /sdcard/Movies
 for f in "$fx"/plyra_* "$fx"/external.srt; do adb push "$f" /sdcard/Movies/ >/dev/null; done
 adb shell 'for f in /sdcard/Movies/*; do am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$f >/dev/null; done'
 adb shell settings put secure immersive_mode_confirmations confirmed
+# Emulator system apps can ANR on slow CI hosts and cover the screen; hide those system popups.
+# Crashes of Plyra itself are still caught from the crash log at the end.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
+sleep 20
+if dump | grep -q "isn't responding"; then tap Wait; fi
 
 adb logcat -c
 adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; shot home
@@ -91,6 +97,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE
 
 adb shell am start -W -n $pkg/.HomeActivity >/dev/null; tap Network; shot network; tap Settings; shot settings
 
+if adb logcat -d | grep -q "ANR in $pkg"; then result FAIL no-anr; else result PASS no-anr; fi
 if adb logcat -d -b crash | grep -q "$pkg"; then result FAIL no-crashes; adb logcat -d -b crash | tail -60; else result PASS no-crashes; fi
 echo "=== SUMMARY"; cat "$out/results.txt"
 exit $fail
