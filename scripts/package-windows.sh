@@ -23,7 +23,7 @@ done
 
 # Every non-system import must now resolve from inside the package.
 missing=$(find "$dist" -name '*.exe' -o -name '*.dll' | while read -r file; do ntldd "$file" 2>/dev/null; done |
-  grep -i 'not found' | grep -viE '(api|ext)-ms-' | awk '{print $1}' | sort -u)
+  grep -i 'not found' | grep -viE '(api|ext)-ms-' | awk '{print $1}' | sort -u || true)  # grep exits 1 when nothing is missing
 echo "unresolved imports: ${missing:-none}"
 
 cp README.md THIRD_PARTY_NOTICES.md "$dist/"
