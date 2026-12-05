@@ -73,13 +73,14 @@ adb shell input tap 500 700; sleep 1; shot player-controls
 key KEYCODE_MEDIA_PAUSE
 if tap "Audio track"; then shot audio-menu; tap "Track 2"; fi
 check audio-track-switch 10 'audio-selected id=([0-9]+) current=\1 '
-if tap "Subtitles"; then shot subtitle-menu; tap "Disable"; fi
-check subtitle-off 10 'subtitle-selected id=-1 current=-1 '
+if tap "Subtitles"; then shot subtitle-menu; tap "Track 1"; fi
+check embedded-subtitle-select 10 'subtitle-selected id=([0-9]+) current=\1 '
 
 before=$(lastt); tap "Seek forward"; adb logcat -c; key KEYCODE_MEDIA_PLAY
 after=$(lastt); echo "seek: $before -> $after"
 [ $((${after:-0} - ${before:-0})) -ge 9000 ] && result PASS seek-forward || result FAIL seek-forward
 
+shot subtitle-shown
 key KEYCODE_MEDIA_PAUSE
 adb shell cmd media_session volume --stream 3 --set 4 >/dev/null; v0=$(volume)
 adb shell input swipe 810 1500 810 900 400; sleep 2; v1=$(volume); echo "volume: $v0 -> $v1"
@@ -135,6 +136,24 @@ if tap plyra_multi.mkv; then check ftp-playback 40 'state=playing t=[1-9][0-9]{3
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
 
 adb shell am start -W -n $pkg/.HomeActivity >/dev/null; tap Network; shot network; tap Settings; shot settings
+
+# The same release build at small-phone (320x640 dp) and tablet (800x1280 dp) sizes.
+for spec in "small 640x1280 320" "tablet 1600x2560 320"; do
+  read -r label size density <<<"$spec"
+  adb shell wm size "$size"; adb shell wm density "$density"; sleep 3
+  adb shell am force-stop $pkg
+  adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; shot "$label-home"
+  xml=$(dump)
+  if grep -q 'Open a file' <<<"$xml" && grep -q 'text="Settings"' <<<"$xml"; then result PASS "$label-home"; else result FAIL "$label-home"; fi
+  play plyra_hevc.mp4 video/mp4; sleep 5; key KEYCODE_MEDIA_PAUSE; shot "$label-player"
+  xml=$(dump); missing=
+  for d in "Back" "Lock controls" "More options" "Previous file" "Play or pause" "Next file" "Audio track" "Subtitles" "Playback speed" "Aspect ratio" "Rotate screen"; do
+    grep -q "content-desc=\"$d\"" <<<"$xml" || missing="$missing [$d]"
+  done
+  if [ -z "$missing" ]; then result PASS "$label-player-controls"; else result FAIL "$label-player-controls"; echo "missing:$missing"; fi
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+done
+adb shell wm size reset; adb shell wm density reset
 
 if adb logcat -d | grep -q "ANR in $pkg"; then result FAIL no-anr; else result PASS no-anr; fi
 if adb logcat -d -b crash | grep -q "$pkg"; then result FAIL no-crashes; adb logcat -d -b crash | tail -60; else result PASS no-crashes; fi

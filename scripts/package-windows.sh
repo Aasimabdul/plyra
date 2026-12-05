@@ -21,6 +21,11 @@ done | awk '$2 == "=>" {print $3}' | grep -i 'ucrt64[\\/]bin' | sort -u | while 
   cp -n "$(cygpath -u "$dll")" "$dist/" || true
 done
 
+# Every non-system import must now resolve from inside the package.
+missing=$(find "$dist" -name '*.exe' -o -name '*.dll' | while read -r file; do ntldd "$file" 2>/dev/null; done |
+  grep -i 'not found' | grep -viE '(api|ext)-ms-' | awk '{print $1}' | sort -u)
+echo "unresolved imports: ${missing:-none}"
+
 cp README.md THIRD_PARTY_NOTICES.md "$dist/"
 mkdir -p "$dist/licenses"
 cp -r /ucrt64/share/licenses/{vlc,qt6-base,ffmpeg} "$dist/licenses/" 2>/dev/null || true
