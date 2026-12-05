@@ -25,6 +25,12 @@
             android:textStyle="bold"/>
 
         <ImageButton
+            android:id="@+id/viewMode"
+            style="@style/Plyra.IconButton"
+            android:contentDescription="Change view"
+            android:src="@drawable/ic_view"/>
+
+        <ImageButton
             android:id="@+id/refresh"
             style="@style/Plyra.IconButton"
             android:contentDescription="Refresh library"

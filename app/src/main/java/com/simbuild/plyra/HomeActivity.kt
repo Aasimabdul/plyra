@@ -15,7 +15,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import com.simbuild.plyra.databinding.ActivityHomeBinding
 import java.util.concurrent.Executors
 
@@ -57,13 +57,20 @@ class HomeActivity : AppCompatActivity() {
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.padForSystemBars()
-        binding.list.layoutManager = LinearLayoutManager(this)
+        // Two columns on phones, more on wider screens.
+        val columns = maxOf(2, resources.configuration.screenWidthDp / 180)
+        binding.list.layoutManager = GridLayoutManager(this, columns).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int) = if (adapter.isTile(position)) 1 else columns
+            }
+        }
         binding.list.adapter = adapter
         tab = savedInstanceState?.getInt("tab") ?: HOME
         folder = savedInstanceState?.getString("folder")
         showRecent = savedInstanceState?.getBoolean("recent") ?: false
         tabs().forEachIndexed { index, view -> view.setOnClickListener { folder = null; select(index) } }
         binding.openMedia.setOnClickListener { openMedia() }
+        binding.viewMode.setOnClickListener { choose("View", VIEWS, store.view) { store.view = it } }
         binding.refresh.setOnClickListener { if (Library.hasAccess(this)) scan() else permissionRequest.launch(Library.permissions()) }
         listOf(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI).forEach {
             contentResolver.registerContentObserver(it, true, mediaObserver)
@@ -118,6 +125,7 @@ class HomeActivity : AppCompatActivity() {
         val media = tab <= FOLDERS
         binding.search.visibility = if (media) View.VISIBLE else View.GONE
         binding.refresh.visibility = if (media) View.VISIBLE else View.GONE
+        binding.viewMode.visibility = if (tab == HOME) View.VISIBLE else View.GONE
         render()
         binding.list.scrollToPosition(0)
     }
@@ -126,6 +134,7 @@ class HomeActivity : AppCompatActivity() {
         if (scanning) return
         scanning = true
         stale = false
+        Thumbnails.clear()
         render()
         val app = applicationContext
         worker.execute {
@@ -182,6 +191,10 @@ class HomeActivity : AppCompatActivity() {
         if (item.isAudio) R.drawable.ic_audio else R.drawable.ic_video
     ) { PlayQueue.play(this, item.uri, queue.map { it.uri }) }
 
+    /** A video on Home, drawn in the chosen view with its preview. */
+    private fun homeVideoRow(item: MediaItem, queue: List<MediaItem>) =
+        mediaRow(item, queue).copy(style = store.view, thumb = if (item.isAudio) null else item.uri)
+
     private fun folderName(path: String) = path.substringAfterLast('/').ifEmpty { "Storage" }
 
     private fun sorted(items: List<MediaItem>) = when (store.sort) {
@@ -217,7 +230,7 @@ class HomeActivity : AppCompatActivity() {
             }
             if (local.isNotEmpty()) {
                 rows += Row("On this device", header = true)
-                rows += local.map { mediaRow(it, local) }
+                rows += local.map { homeVideoRow(it, local) }
             }
             if (rows.isEmpty()) rows += Row("Nothing matches “$query”")
             return rows
@@ -244,7 +257,7 @@ class HomeActivity : AppCompatActivity() {
         }
         val videos = sorted(library.filter { !it.isAudio })
         rows += sortHeader("All videos", videos.size)
-        rows += videos.map { mediaRow(it, videos) }
+        rows += videos.map { homeVideoRow(it, videos) }
         if (videos.isEmpty()) rows += emptyRow("No videos found", "Videos on this device appear here. Use + to open a file or URL.")
         return rows
     }
@@ -349,5 +362,6 @@ class HomeActivity : AppCompatActivity() {
         const val NETWORK = 2
         val TITLES = listOf("Plyra", "Folders", "Network", "Settings")
         val SORTS = listOf("Newest first", "Name", "Longest first")
+        val VIEWS = listOf("List", "Stack", "Grid") // order matches the STYLE_ constants
     }
 }

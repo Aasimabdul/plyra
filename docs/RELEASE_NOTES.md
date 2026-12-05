@@ -10,6 +10,7 @@ uninstall the previous version first.
 
 - The Android Home screen lists every video on the device, with continue watching above it.
 - New **Folders** tab. It replaces the old Library tab; songs are listed inside their folders.
+- Choose how Home shows videos: **List**, **Stack** (large cards) or **Grid**, with video thumbnails.
 - "Open media" and "Refresh" are buttons at the top of the screen. The list rescans when media on the device changes.
 
 ## Downloads
@@ -40,7 +41,7 @@ Checksums are in `SHA256SUMS.txt`.
 ## What was tested automatically
 
 - Android 14 emulator, x86_64 build of the release configuration (the ARM APKs themselves have not been installed on a
-  device): Home video list, Folders tab, library playback, audio and subtitle track selection, seeking, lock,
+  device): Home video list, List, Stack and Grid views, thumbnails, Folders tab, library playback, audio and subtitle track selection, seeking, lock,
   picture-in-picture, background and return, resume, H.264/MKV, HEVC, VP9, MP3, damaged file, FTP browsing and
   playback, small-phone and tablet sizes.
 - Linux and Windows: the packaged app decodes the same test files and attaches an external subtitle. Linux was

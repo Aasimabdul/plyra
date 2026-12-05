@@ -64,6 +64,33 @@ if grep -q 'content-desc="Open media"' <<<"$xml" && grep -q 'text="Folders"' <<<
 if grep -q 'All videos' <<<"$xml" && grep -q 'plyra_multi.mkv' <<<"$xml" && grep -q 'plyra_hevc.mp4' <<<"$xml" &&
    grep -q 'plyra_vp9.webm' <<<"$xml" && ! grep -q 'plyra_external.mp3' <<<"$xml"; then result PASS home-all-videos; else result FAIL home-all-videos; fi
 
+check video-thumbnails 20 'thumbnail-loaded'
+
+# Home view options. Prints "columns height-step" of the test videos currently on screen.
+layout() {
+  dump | python3 -c '
+import re,sys
+pts=[]
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
+    if re.match(r"plyra_.*\.(mp4|mkv|webm)$", a.get("text","")):
+        x,y=map(int,re.findall(r"\d+",a["bounds"])[:2]); pts.append((x,y))
+tops=sorted({y for _,y in pts})
+print(len({x for x,_ in pts}), min((b-a for a,b in zip(tops,tops[1:])), default=9999))'
+}
+read -r list_cols list_step <<<"$(layout)"
+tap "Change view"; tap Grid; sleep 2; shot home-grid
+read -r grid_cols grid_step <<<"$(layout)"
+tap "Change view"; tap Stack; sleep 2; shot home-stack
+read -r stack_cols stack_step <<<"$(layout)"
+echo "layouts: list $list_cols $list_step, grid $grid_cols $grid_step, stack $stack_cols $stack_step"
+[ "$list_cols" = 1 ] && [ "$grid_cols" -ge 2 ] && result PASS view-grid || result FAIL view-grid
+[ "$stack_cols" = 1 ] && [ "$stack_step" -gt $((list_step * 2)) ] && result PASS view-stack || result FAIL view-stack
+adb shell am force-stop $pkg; adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3
+read -r cols step <<<"$(layout)"
+[ "$step" -gt $((list_step * 2)) ] && result PASS view-remembered || result FAIL view-remembered
+tap "Change view"; tap List; sleep 1
+
 tap Folders; sleep 1; shot folders
 has 'text="Movies"' && result PASS folders-tab || result FAIL folders-tab
 tap Movies; sleep 1; shot folder-open

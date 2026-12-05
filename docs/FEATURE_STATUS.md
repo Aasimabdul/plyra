@@ -27,6 +27,7 @@ has not been verified on any platform.
 | Play/pause media keys (injected key events) | Implemented and tested |
 | Double-tap and swipe seek, brightness swipe, previous/next, speed, aspect modes | Implemented but not runtime-tested |
 | Home screen listing all videos, playback from it | Implemented and tested |
+| Home List, Stack and Grid views, remembered; video thumbnails (Android 14 only) | Implemented and tested |
 | Folders tab (videos and songs; open a folder, go back) | Implemented and tested |
 | Search, sort, refresh, rescan on media changes; removable storage; very large libraries | Implemented but not runtime-tested |
 | Small-phone and tablet layouts | Implemented and tested (same single-column layout; no tablet-specific design) |
