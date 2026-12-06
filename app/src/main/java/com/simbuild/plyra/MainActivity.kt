@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.GestureDetector
@@ -78,6 +79,7 @@ class MainActivity : AppCompatActivity() {
     private var dlnaServer: LocalMediaServer? = null
     private var dlnaPlaying = false
     private var dlnaStarted = false
+    private var dlnaCommandAt = 0L
     @Volatile private var castSearch = false
     private var equalizer: MediaPlayer.Equalizer? = null
 
@@ -90,11 +92,17 @@ class MainActivity : AppCompatActivity() {
     private val dlnaTick = object : Runnable {
         override fun run() {
             val controller = dlna ?: return
+            val asked = dlnaCommandAt
             worker.execute {
                 val info = runCatching { controller.position() }.getOrNull()
                 val state = runCatching { controller.state() }.getOrNull()
                 runOnUiThread {
                     if (dlna !== controller || isFinishing || isDestroyed) return@runOnUiThread
+                    // A play or pause pressed while this poll was in flight is newer than what the device reported.
+                    if (asked != dlnaCommandAt) {
+                        handler.postDelayed(this, 1_000)
+                        return@runOnUiThread
+                    }
                     info?.let { (position, duration) ->
                         time = position
                         if (duration > 0 && duration != length) {
@@ -271,6 +279,7 @@ class MainActivity : AppCompatActivity() {
     private fun pauseNow() {
         val controller = dlna
         if (controller != null) {
+            dlnaCommandAt = SystemClock.elapsedRealtime()
             dlnaPlaying = false
             showPlaying(false)
             worker.execute { runCatching { controller.pause() } }
@@ -280,6 +289,7 @@ class MainActivity : AppCompatActivity() {
     private fun resumeNow() {
         val controller = dlna
         if (controller != null) {
+            dlnaCommandAt = SystemClock.elapsedRealtime()
             dlnaPlaying = true
             showPlaying(true)
             worker.execute { runCatching { controller.play() } }

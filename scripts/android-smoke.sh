@@ -45,7 +45,7 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
     if want in (a.get("text"), a.get("content-desc")) or a.get("text","").startswith(want):
         x1,y1,x2,y2=map(int,re.findall(r"\d+",a["bounds"])); print((x1+x2)//2,(y1+y2)//2); break
 ' "$1")
-  [ -n "$xy" ] || { echo "tap: '$1' not found"; return 1; }
+  [ -n "$xy" ] || { echo "tap: '$1' not found; on screen: $(dump | grep -o '\(text\|content-desc\)="[^"]\+"' | head -40 | tr '\n' ' ')"; return 1; }
   adb shell input tap $xy; sleep 1.5
 }
 play() { adb logcat -c; adb shell am start -W -a android.intent.action.VIEW -d "file:///sdcard/Movies/$1" -t "$2" -n $pkg/.MainActivity >/dev/null; }
@@ -248,13 +248,13 @@ EOF
   grep -q "ACTION Pause" "$dlnalog" && result PASS dlna-pause || result FAIL dlna-pause
   has "Casting to Plyra Test TV" && result PASS dlna-banner || result FAIL dlna-banner
   seeks=$(grep -c "ACTION Seek" "$dlnalog")
-  controls; tap "Seek forward"; sleep 2
+  for _ in 1 2 3; do controls; tap "Seek forward" && break; done; sleep 2
   [ "$(grep -c 'ACTION Seek' "$dlnalog")" -gt "$seeks" ] && result PASS dlna-seek || result FAIL dlna-seek
   key KEYCODE_MEDIA_PLAY
   [ "$(grep -c 'ACTION Play' "$dlnalog")" -ge 2 ] && result PASS dlna-resume || result FAIL dlna-resume
   key KEYCODE_MEDIA_PAUSE
   controls
-  if tap "Cast"; then tap "This device"; fi
+  for _ in 1 2 3; do controls; tap "Cast" && { shot cast-menu-casting; tap "This device" && break; adb shell input keyevent KEYCODE_BACK; sleep 1; }; done
   sleep 3
   grep -q "ACTION Stop" "$dlnalog" && result PASS dlna-stop || result FAIL dlna-stop
   check dlna-back-to-local 20 'state=playing t=[0-9]+'
