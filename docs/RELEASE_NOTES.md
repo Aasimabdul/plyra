@@ -8,6 +8,9 @@ uninstall the previous version first.
 
 ## New in 0.5.0
 
+- **Compact player controls:** one translucent panel with the seek bar and a single row (previous, rotate, rewind,
+  play, forward, aspect ratio, next, tools), about half the old height. Audio track, subtitles, speed, equalizer and
+  video adjustments are in the new **Tools** button. Media fast-forward and rewind keys seek.
 - **Cast button** in the player's top bar, separate from the More menu. It lists Chromecast devices and **DLNA / UPnP
   TVs and speakers** found on your network, and you can also add a DLNA device by its address. While casting, the
   play, pause, seek and next controls control the TV. Local files are sent through a small web server inside Plyra that

@@ -40,10 +40,11 @@ tap() {
   xy=$(dump | python3 -c '
 import re,sys
 want=sys.argv[1]
-for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
-    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
-    if want in (a.get("text"), a.get("content-desc")) or a.get("text","").startswith(want):
-        x1,y1,x2,y2=map(int,re.findall(r"\d+",a["bounds"])); print((x1+x2)//2,(y1+y2)//2); break
+nodes=[dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n)) for n in re.findall(r"<node [^>]*>", sys.stdin.read())]
+# An exact match wins over a "starts with" match ("Cast" is a button, "Casting to ..." is a banner).
+pick=next((a for a in nodes if want in (a.get("text"), a.get("content-desc"))), None) or next((a for a in nodes if a.get("text","").startswith(want)), None)
+if pick:
+    x1,y1,x2,y2=map(int,re.findall(r"\d+",pick["bounds"])); print((x1+x2)//2,(y1+y2)//2)
 ' "$1")
   [ -n "$xy" ] || { echo "tap: '$1' not found; on screen: $(dump | grep -o '\(text\|content-desc\)="[^"]\+"' | head -40 | tr '\n' ' ')"; return 1; }
   adb shell input tap $xy; sleep 1.5
@@ -67,6 +68,11 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 sleep 20
 if dump | grep -q "isn't responding"; then tap Wait; fi
 
+# The media scanner works in the background: wait until the three test videos are in the media database.
+for _ in $(seq 60); do
+  [ "$(adb shell content query --uri content://media/external/video/media --projection _display_name 2>/dev/null | grep -c plyra_)" -ge 3 ] && break
+  sleep 2
+done
 adb logcat -c
 adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; shot home
 xml=$(dump)
@@ -138,7 +144,7 @@ adb shell input swipe 810 1500 810 900 400; sleep 2; v1=$(volume); echo "volume:
 
 has 'content-desc="Lock controls"' || { adb shell input tap 540 700; sleep 1; }
 tap "Lock controls"; shot locked
-if ! has 'content-desc="Audio track"' && tap "Unlock controls" && has 'content-desc="Audio track"'; then result PASS lock-controls; else result FAIL lock-controls; fi
+if ! has 'content-desc="Play or pause"' && tap "Unlock controls" && has 'content-desc="Play or pause"'; then result PASS lock-controls; else result FAIL lock-controls; fi
 
 
 # Player tools: aspect ratio, rotation, equalizer, picture adjustments and DLNA casting.
@@ -267,7 +273,7 @@ EOF
   [ "$(grep -c 'ACTION Play' "$dlnalog")" -ge 2 ] && result PASS dlna-resume || result FAIL dlna-resume
   key KEYCODE_MEDIA_PAUSE
   controls
-  for _ in 1 2 3; do controls; tap "Cast" && { shot cast-menu-casting; tap "This device" && break; adb shell input keyevent KEYCODE_BACK; sleep 1; }; done
+  for _ in 1 2 3; do controls; tap "Cast" && { shot cast-menu-casting; tap "This device" && break; }; done
   sleep 3
   grep -q "ACTION Stop" "$dlnalog" && result PASS dlna-stop || result FAIL dlna-stop
   check dlna-back-to-local 20 'state=playing t=[0-9]+'
