@@ -151,8 +151,10 @@ python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size;
   && result PASS rotation-applied || result FAIL rotation-applied
 key KEYCODE_MEDIA_PAUSE
 controls
-if tap "Rotate screen"; then tap "Automatic"; fi
+if tap "Rotate screen"; then shot rotation-menu-landscape; tap "Automatic"; fi
+check rotation-automatic-choice 5 'orientation-set Automatic'
 sleep 3
+adb shell dumpsys window displays | grep -E "mUserRotation|mCurrentAppOrientation|mLastOrientation" | head -5
 key KEYCODE_MEDIA_PAUSE
 shot rotation-back
 python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size; sys.exit(0 if h>w else 1)' "$out/rotation-back.png" \

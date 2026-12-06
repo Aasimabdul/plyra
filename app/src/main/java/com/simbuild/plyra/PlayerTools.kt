@@ -20,9 +20,12 @@ private fun Activity.label(text: String) = TextView(this).apply {
     setPadding(dp(10), dp(10), dp(10), 0)
 }
 
+/** A scrolling area of at most [height] dp and at most 55% of the screen, so landscape phones keep room for buttons. */
 private fun Activity.scrollBox(height: Int, content: LinearLayout) = ScrollView(this).apply {
     addView(content)
-    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(height))
+    layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, minOf(dp(height), (resources.displayMetrics.heightPixels * 0.55).toInt())
+    )
 }
 
 private fun onChanged(done: (Int) -> Unit, live: ((Int) -> Unit)? = null) = object : SeekBar.OnSeekBarChangeListener {
@@ -94,6 +97,37 @@ fun Activity.showAdjust(store: Store, apply: () -> Unit) {
     val names = listOf("Brightness", "Contrast", "Saturation", "Gamma")
     val ranges = listOf(0f..2f, 0f..2f, 0f..3f, 0.1f..3f)
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    var sheet: GlassSheet? = null
+    fun save(brightness: Float, contrast: Float, saturation: Float, gamma: Float) {
+        store.adjBrightness = brightness
+        store.adjContrast = contrast
+        store.adjSaturation = saturation
+        store.adjGamma = gamma
+        apply()
+    }
+    // Presets first, so they are visible without scrolling even on a landscape phone.
+    for ((title, v) in listOf(
+        "Black and white" to floatArrayOf(1f, 1f, 0f, 1f),
+        "Vivid colours" to floatArrayOf(1f, 1.15f, 1.5f, 1f),
+        "Reset adjustments" to floatArrayOf(1f, 1f, 1f, 1f)
+    )) {
+        box.addView(TextView(this).apply {
+            text = title
+            textSize = 16f
+            setTextColor(themeColor(R.attr.plyraAccent))
+            minimumHeight = dp(44)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+            val ripple = android.util.TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+            setBackgroundResource(ripple.resourceId)
+            isClickable = true
+            setOnClickListener {
+                sheet?.dismiss()
+                save(v[0], v[1], v[2], v[3])
+            }
+        })
+    }
     names.forEachIndexed { index, name ->
         val caption = label("")
         fun show() { caption.text = String.format(Locale.US, "%s   %.2f", name, values[index]) }
@@ -109,22 +143,10 @@ fun Activity.showAdjust(store: Store, apply: () -> Unit) {
             }))
         })
     }
-    fun save(brightness: Float, contrast: Float, saturation: Float, gamma: Float) {
-        store.adjBrightness = brightness
-        store.adjContrast = contrast
-        store.adjSaturation = saturation
-        store.adjGamma = gamma
-        apply()
-    }
-    GlassSheet(
+    sheet = GlassSheet(
         this, "Video adjustments",
         message = "Applying restarts the picture at the same position. Adjustments use software decoding.",
-        content = scrollBox(210, box),
-        items = listOf(
-            SheetItem("Black and white") { save(1f, 1f, 0f, 1f) },
-            SheetItem("Vivid colours") { save(1f, 1.15f, 1.5f, 1f) },
-            SheetItem("Reset adjustments") { save(1f, 1f, 1f, 1f) }
-        ),
+        content = scrollBox(300, box),
         buttons = listOf(SheetButton("Close"), SheetButton("Apply") { save(values[0], values[1], values[2], values[3]) })
     ).show()
 }
