@@ -1,0 +1,21 @@
+name: probe
+on:
+  push:
+    branches: ['claude/probe']
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: List libVLC API
+        run: |
+          mkdir p && cd p
+          curl -fsSL -o libvlc.aar https://repo1.maven.org/maven2/org/videolan/android/libvlc-all/3.6.5/libvlc-all-3.6.5.aar
+          unzip -q libvlc.aar classes.jar
+          javap -cp classes.jar org.videolan.libvlc.MediaPlayer | grep -iE "adjust|equalizer|rate|scale|setAspect|setRenderer|Brightness|Contrast|Gamma|Saturation|Hue|Filter|Marquee" || true
+          echo ---EQ; javap -cp classes.jar org.videolan.libvlc.MediaPlayer\$Equalizer 2>&1 || javap -cp classes.jar org.videolan.libvlc.Equalizer
+          echo ---ADJ; javap -cp classes.jar 'org.videolan.libvlc.interfaces.IVLCVout' | head -0
+          javap -cp classes.jar -constants org.videolan.libvlc.MediaPlayer | grep -iE "Adjust|VIDEO" | head -20
+          unzip -l libvlc.aar | grep -c "\.so"
