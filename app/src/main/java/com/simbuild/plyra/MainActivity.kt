@@ -446,9 +446,7 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = false
         }
         binding.topBar.glass(30, 0.55f)
-        binding.seekPanel.glass(24, 0.55f)
-        binding.transport.glass(40, 0.6f)
-        binding.tools.glass(28, 0.55f)
+        binding.panel.glass(30, 0.6f)
         binding.hint.glass(22, 0.75f)
         binding.unlock.glass(28, 0.6f)
         binding.audioArt.glass(36, 0.6f)
@@ -466,25 +464,11 @@ class MainActivity : AppCompatActivity() {
             scheduleHide()
         }
         binding.cast.setOnClickListener { castMenu() }
-        binding.equalizer.setOnClickListener {
-            handler.removeCallbacks(hideControls)
-            showEqualizer(store) { applyEqualizer() }
-        }
-        binding.adjust.setOnClickListener {
-            handler.removeCallbacks(hideControls)
-            showAdjust(store) {
-                stopDlna(resumeLocal = false)
-                Log.i("Plyra", "adjust-applied active=${store.adjustActive}")
-                recreate()
-            }
-        }
         binding.rewind.setOnClickListener { seekBy(-store.seekSeconds * 1000L) }
         binding.forward.setOnClickListener { seekBy(store.seekSeconds * 1000L) }
         binding.previous.setOnClickListener { step(-1) }
         binding.next.setOnClickListener { step(1) }
-        binding.audio.setOnClickListener { audioMenu() }
-        binding.subtitles.setOnClickListener { subtitleMenu() }
-        binding.speed.setOnClickListener { speedMenu() }
+        binding.tools.setOnClickListener { toolsMenu() }
         binding.aspect.setOnClickListener {
             list("Aspect ratio", SCALES.map { it.second }, store.scale) {
                 store.scale = it
@@ -536,6 +520,8 @@ class MainActivity : AppCompatActivity() {
                 togglePlay()
             KeyEvent.KEYCODE_MEDIA_PLAY -> resumeNow()
             KeyEvent.KEYCODE_MEDIA_PAUSE -> pauseNow()
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seekBy(store.seekSeconds * 1000L)
+            KeyEvent.KEYCODE_MEDIA_REWIND -> seekBy(-store.seekSeconds * 1000L)
             KeyEvent.KEYCODE_MEDIA_NEXT -> step(1)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> step(-1)
             else -> return super.onKeyDown(keyCode, event)
@@ -753,6 +739,26 @@ class MainActivity : AppCompatActivity() {
         val ok = player.setEqualizer(eq)
         equalizer = eq // keep a reference: the native equalizer is freed with this object
         Log.i("Plyra", "equalizer preset=${store.eqPreset} ok=$ok bands=$bands")
+    }
+
+    /** Audio, subtitles, speed and picture/sound tuning: one tap away, so the control panel stays low. */
+    private fun toolsMenu() {
+        handler.removeCallbacks(hideControls)
+        val labels = listOf("Audio track", "Subtitles", "Playback speed", "Equalizer", "Video adjustments")
+        val icons = listOf(R.drawable.ic_audio, R.drawable.ic_subtitle, R.drawable.ic_speed, R.drawable.ic_equalizer, R.drawable.ic_tune)
+        glassMenu("Tools", labels, icons = icons) {
+            when (it) {
+                0 -> audioMenu()
+                1 -> subtitleMenu()
+                2 -> speedMenu()
+                3 -> showEqualizer(store) { applyEqualizer() }
+                4 -> showAdjust(store) {
+                    stopDlna(resumeLocal = false)
+                    Log.i("Plyra", "adjust-applied active=${store.adjustActive}")
+                    recreate()
+                }
+            }
+        }
     }
 
     private fun moreMenu() {

@@ -48,6 +48,8 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
   [ -n "$xy" ] || { echo "tap: '$1' not found; on screen: $(dump | grep -o '\(text\|content-desc\)="[^"]\+"' | head -40 | tr '\n' ' ')"; return 1; }
   adb shell input tap $xy; sleep 1.5
 }
+# Opens the player's Tools menu and picks an entry (audio, subtitles, speed, equalizer, video adjustments).
+tool() { tap "Tools" && tap "$1"; }
 play() { adb logcat -c; adb shell am start -W -a android.intent.action.VIEW -d "file:///sdcard/Movies/$1" -t "$2" -n $pkg/.MainActivity >/dev/null; }
 
 adb root >/dev/null; sleep 3; adb wait-for-device
@@ -119,9 +121,9 @@ adb shell input tap 500 700; sleep 1; shot player-controls
 
 # Switch audio track and subtitle through the real menus. Paused controls stay on screen.
 key KEYCODE_MEDIA_PAUSE
-if tap "Audio track"; then shot audio-menu; tap "Track 2"; fi
+if tool "Audio track"; then shot audio-menu; tap "Track 2"; fi
 check audio-track-switch 10 'audio-selected id=([0-9]+) current=\1 '
-if tap "Subtitles"; then shot subtitle-menu; tap "Track 1"; fi
+if tool "Subtitles"; then shot subtitle-menu; tap "Track 1"; fi
 check embedded-subtitle-select 10 'subtitle-selected id=([0-9]+) current=\1 '
 
 before=$(lastt); tap "Seek forward"; adb logcat -c; key KEYCODE_MEDIA_PLAY
@@ -148,6 +150,17 @@ controls() {
 }
 adb logcat -c
 controls
+# The control panel is compact: seek bar plus one row of buttons must stay under 120 dp.
+density=$(adb shell wm density | grep -o '[0-9]*$' | tail -1)
+dump | python3 -c '
+import re,sys
+d=int(sys.argv[1]); top=bot=None
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n)); b=list(map(int,re.findall(r"\d+",a.get("bounds","[0,0][0,0]"))))
+    if a.get("content-desc")=="Playback position": top=b[1]
+    if a.get("content-desc")=="Tools": bot=b[3]
+h=(bot-top)*160/d if top is not None and bot is not None else 999
+print("control panel height: %.0f dp" % h); sys.exit(0 if h<=120 else 1)' "$density" && result PASS player-panel-compact || result FAIL player-panel-compact
 if tap "Aspect ratio"; then shot aspect-menu; tap "16:9"; fi
 check aspect-ratio-change 10 'aspect-set 16:9'
 
@@ -173,7 +186,7 @@ python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size;
 
 key KEYCODE_MEDIA_PAUSE
 controls
-if tap "Equalizer"; then shot equalizer-menu; tap "Equalizer: Off"; fi
+if tool "Equalizer"; then shot equalizer-menu; tap "Equalizer: Off"; fi
 check equalizer-on 10 'equalizer preset=[0-9]+ ok=true'
 tap "Classical"
 check equalizer-preset 10 'equalizer preset=1 ok=true'
@@ -189,7 +202,7 @@ print(sum(1 for p in px if max(p)>150 and max(p)-min(p)>100), sum(1 for p in px 
 key KEYCODE_MEDIA_PLAY; sleep 2; shot adjust-before; before=$(colourful adjust-before)
 key KEYCODE_MEDIA_PAUSE
 controls
-if tap "Video adjustments"; then shot adjust-menu; tap "Black and white"; fi
+if tool "Video adjustments"; then shot adjust-menu; tap "Black and white"; fi
 check adjust-applied 15 'adjust-applied active=true'
 waitlog 20 'state=playing t=[1-9][0-9]{3}'; sleep 3; shot adjust-bw; bw=$(colourful adjust-bw)
 key KEYCODE_MEDIA_PAUSE
@@ -198,7 +211,7 @@ read -r c0 g0 <<<"$before"; read -r c1 g1 <<<"$bw"
 if [ "${c0:-0}" -gt 1500 ] && [ "${c1:-9999}" -lt 150 ] && [ "${g1:-0}" -gt 1500 ]; then result PASS video-adjust-black-and-white; else result FAIL video-adjust-black-and-white; fi
 adb logcat -c
 controls
-if tap "Video adjustments"; then tap "Reset adjustments"; fi
+if tool "Video adjustments"; then tap "Reset adjustments"; fi
 check adjust-reset 15 'adjust-applied active=false'
 waitlog 20 'state=playing t=[1-9][0-9]{3}'; sleep 3
 if video_visible adjust-reset; then result PASS video-adjust-reset; else result FAIL video-adjust-reset; fi
@@ -248,7 +261,7 @@ EOF
   grep -q "ACTION Pause" "$dlnalog" && result PASS dlna-pause || result FAIL dlna-pause
   has "Casting to Plyra Test TV" && result PASS dlna-banner || result FAIL dlna-banner
   seeks=$(grep -c "ACTION Seek" "$dlnalog")
-  for _ in 1 2 3; do controls; tap "Seek forward" && break; done; sleep 2
+  key KEYCODE_MEDIA_FAST_FORWARD
   [ "$(grep -c 'ACTION Seek' "$dlnalog")" -gt "$seeks" ] && result PASS dlna-seek || result FAIL dlna-seek
   key KEYCODE_MEDIA_PLAY
   [ "$(grep -c 'ACTION Play' "$dlnalog")" -ge 2 ] && result PASS dlna-resume || result FAIL dlna-resume
@@ -342,7 +355,7 @@ for spec in "small 640x1280 320" "tablet 1600x2560 320"; do
   if grep -q 'content-desc="Open media"' <<<"$xml" && grep -q 'text="Folders"' <<<"$xml" && grep -q 'text="Settings"' <<<"$xml"; then result PASS "$label-home"; else result FAIL "$label-home"; fi
   play plyra_hevc.mp4 video/mp4; sleep 5; key KEYCODE_MEDIA_PAUSE; shot "$label-player"
   xml=$(dump); missing=
-  for d in "Back" "Lock controls" "More options" "Previous file" "Play or pause" "Next file" "Audio track" "Subtitles" "Playback speed" "Aspect ratio" "Rotate screen" "Cast" "Equalizer" "Video adjustments"; do
+  for d in "Back" "Lock controls" "More options" "Previous file" "Seek backward" "Play or pause" "Seek forward" "Next file" "Aspect ratio" "Rotate screen" "Cast" "Tools"; do
     grep -q "content-desc=\"$d\"" <<<"$xml" || missing="$missing [$d]"
   done
   if [ -z "$missing" ]; then result PASS "$label-player-controls"; else result FAIL "$label-player-controls"; echo "missing:$missing"; fi
