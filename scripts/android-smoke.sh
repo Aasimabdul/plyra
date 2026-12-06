@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Black-box smoke test of the release APK on an emulator. Usage: android-smoke.sh APK FIXTURES OUTDIR
+# Black-box smoke test of the release APK on an emulator. Usage: android-smoke.sh APK FIXTURES OUTDIR [MOCK_RENDERER_LOG]
 set -uo pipefail
-apk="$1"; fx="$2"; out="$3"; mkdir -p "$out"
+apk="$1"; fx="$2"; out="$3"; dlnalog="${4:-}"; mkdir -p "$out"
 pkg=com.simbuild.plyra
 fail=0
 result() { echo "RESULT $1 $2" | tee -a "$out/results.txt"; [ "$1" = FAIL ] && fail=1; return 0; }
@@ -129,6 +129,111 @@ has 'content-desc="Lock controls"' || { adb shell input tap 540 700; sleep 1; }
 tap "Lock controls"; shot locked
 if ! has 'content-desc="Audio track"' && tap "Unlock controls" && has 'content-desc="Audio track"'; then result PASS lock-controls; else result FAIL lock-controls; fi
 
+
+# Player tools: aspect ratio, rotation, equalizer, picture adjustments and DLNA casting.
+# Shows the controls if they are hidden (a tap in the middle of whatever the screen currently is).
+controls() {
+  has 'content-desc="Cast"' && return 0
+  local c; c=$(dump | python3 -c 'import re,sys; b=re.search(r"bounds=\"\[0,0\]\[(\d+),(\d+)\]\"",sys.stdin.read()); print(int(b[1])//2,int(b[2])//2)')
+  adb shell input tap $c; sleep 1
+}
+adb logcat -c
+controls
+if tap "Aspect ratio"; then shot aspect-menu; tap "16:9"; fi
+check aspect-ratio-change 10 'aspect-set 16:9'
+
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
+controls
+if tap "Rotate screen"; then shot rotation-menu; tap "Landscape"; fi
+check rotation-menu-choice 10 'orientation-set Landscape'
+sleep 3; shot rotation-landscape-forced
+python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size; sys.exit(0 if w>h else 1)' "$out/rotation-landscape-forced.png" \
+  && result PASS rotation-applied || result FAIL rotation-applied
+controls
+if tap "Rotate screen"; then tap "Automatic"; fi
+sleep 3
+shot rotation-back
+python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size; sys.exit(0 if h>w else 1)' "$out/rotation-back.png" \
+  && result PASS rotation-back-to-system || result FAIL rotation-back-to-system
+
+controls
+if tap "Equalizer"; then shot equalizer-menu; tap "Equalizer: Off"; fi
+check equalizer-on 10 'equalizer preset=[0-9]+ ok=true'
+tap "Classical"
+check equalizer-preset 10 'equalizer preset=1 ok=true'
+shot equalizer-classical
+
+# The colour of the picture itself: black and white must remove the colour, reset must bring it back.
+colourful() { python3 -c '
+import sys
+from PIL import Image
+im=Image.open(sys.argv[1]).convert("RGB"); w,h=im.size
+px=list(im.crop((0,int(h*0.3),w,int(h*0.7))).resize((100,100)).getdata())
+print(sum(1 for p in px if max(p)>150 and max(p)-min(p)>100), sum(1 for p in px if max(p)>90 and max(p)-min(p)<25))' "$out/$1.png"; }
+key KEYCODE_MEDIA_PLAY; sleep 2; shot adjust-before; before=$(colourful adjust-before)
+controls
+if tap "Video adjustments"; then shot adjust-menu; tap "Black and white"; fi
+check adjust-applied 15 'adjust-applied active=true'
+waitlog 20 'state=playing t=[1-9][0-9]{3}'; sleep 3; shot adjust-bw; bw=$(colourful adjust-bw)
+echo "colour px before: $before  black-and-white: $bw"
+read -r c0 g0 <<<"$before"; read -r c1 g1 <<<"$bw"
+if [ "${c0:-0}" -gt 1500 ] && [ "${c1:-9999}" -lt 150 ] && [ "${g1:-0}" -gt 1500 ]; then result PASS video-adjust-black-and-white; else result FAIL video-adjust-black-and-white; fi
+adb logcat -c
+controls
+if tap "Video adjustments"; then tap "Reset adjustments"; fi
+check adjust-reset 15 'adjust-applied active=false'
+waitlog 20 'state=playing t=[1-9][0-9]{3}'; sleep 3
+if video_visible adjust-reset; then result PASS video-adjust-reset; else result FAIL video-adjust-reset; fi
+key KEYCODE_MEDIA_PAUSE
+
+# DLNA: a mock UPnP renderer on the CI host records what Plyra sends to it.
+if [ -n "$dlnalog" ]; then
+  for ime in $(adb shell ime list -s | tr -d '\r'); do adb shell ime disable "$ime" >/dev/null 2>&1; done
+  adb logcat -c
+  controls
+  if tap "Cast"; then
+    shot cast-menu
+    has 'Add DLNA device by address' && result PASS cast-menu-lists-dlna-option || result FAIL cast-menu-lists-dlna-option
+    if tap "Add DLNA device"; then
+      tap "http://"
+      adb shell input keyevent KEYCODE_MOVE_END; adb shell input keyevent 67 67 67 67 67 67 67
+      adb shell input text "http://10.0.2.2:8200/desc.xml"; sleep 1; shot cast-address
+      tap "OK"
+    fi
+  fi
+  check dlna-start 30 'dlna-start ok'
+  sleep 2
+  grep -q "ACTION SetAVTransportURI URI http://" "$dlnalog" && grep -q "ACTION Play" "$dlnalog" && result PASS dlna-renderer-received-uri || result FAIL dlna-renderer-received-uri
+  shot dlna-casting
+  has "Casting to Plyra Test TV" && result PASS dlna-banner || result FAIL dlna-banner
+
+  # The renderer fetches the video from Plyra's own HTTP server; do exactly that over a forwarded port, with a Range request.
+  url=$(sed -n 's/.*SetAVTransportURI URI //p' "$dlnalog" | tail -1)
+  port=$(adb logcat -d -s Plyra:* | sed -n 's/.*dlna-server port=\([0-9]*\).*/\1/p' | tail -1)
+  path=${url#http://*/}
+  if [ -n "$port" ] && adb forward tcp:$port tcp:$port >/dev/null; then
+    code=$(curl -s -o "$out/dlna-range.bin" -w '%{http_code}' -H 'Range: bytes=0-99' "http://127.0.0.1:$port/$path")
+    head -c 100 "$fx/plyra_multi.mkv" | cmp -s - "$out/dlna-range.bin" && same=1 || same=0
+    echo "range request: $code, bytes identical: $same"
+    [ "$code" = 206 ] && [ $same = 1 ] && result PASS dlna-http-range || result FAIL dlna-http-range
+    bad=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/0000000000000000/plyra_multi.mkv")
+    [ "$bad" = 404 ] && result PASS dlna-server-needs-token || result FAIL dlna-server-needs-token
+  else result FAIL dlna-http-range; fi
+
+  controls; tap "Play or pause"; sleep 2
+  grep -q "ACTION Pause" "$dlnalog" && result PASS dlna-pause || result FAIL dlna-pause
+  tap "Seek forward"; sleep 2
+  grep -q "ACTION Seek" "$dlnalog" && result PASS dlna-seek || result FAIL dlna-seek
+  tap "Play or pause"; sleep 1
+  controls
+  if tap "Cast"; then tap "This device"; fi
+  sleep 3
+  grep -q "ACTION Stop" "$dlnalog" && result PASS dlna-stop || result FAIL dlna-stop
+  check dlna-back-to-local 20 'state=playing t=[0-9]+'
+  key KEYCODE_MEDIA_PAUSE
+fi
+
+
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1; sleep 3; shot player-landscape
 adb shell settings put system user_rotation 0; sleep 2
@@ -210,7 +315,7 @@ for spec in "small 640x1280 320" "tablet 1600x2560 320"; do
   if grep -q 'content-desc="Open media"' <<<"$xml" && grep -q 'text="Folders"' <<<"$xml" && grep -q 'text="Settings"' <<<"$xml"; then result PASS "$label-home"; else result FAIL "$label-home"; fi
   play plyra_hevc.mp4 video/mp4; sleep 5; key KEYCODE_MEDIA_PAUSE; shot "$label-player"
   xml=$(dump); missing=
-  for d in "Back" "Lock controls" "More options" "Previous file" "Play or pause" "Next file" "Audio track" "Subtitles" "Playback speed" "Aspect ratio" "Rotate screen"; do
+  for d in "Back" "Lock controls" "More options" "Previous file" "Play or pause" "Next file" "Audio track" "Subtitles" "Playback speed" "Aspect ratio" "Rotate screen" "Cast" "Equalizer" "Video adjustments"; do
     grep -q "content-desc=\"$d\"" <<<"$xml" || missing="$missing [$d]"
   done
   if [ -z "$missing" ]; then result PASS "$label-player-controls"; else result FAIL "$label-player-controls"; echo "missing:$missing"; fi

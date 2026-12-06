@@ -69,6 +69,36 @@ class Store(context: Context) {
     var glass: Boolean // MuPlayer's "Liquid Glass" translucent surfaces
         get() = prefs.getBoolean("glass", true)
         set(v) = prefs.edit().putBoolean("glass", v).apply()
+    var orientation: Int // index into the player's rotation menu
+        get() = prefs.getInt("orientation", 0)
+        set(v) = prefs.edit().putInt("orientation", v).apply()
+    var repeat: Int // 0 off, 1 this file, 2 playlist
+        get() = prefs.getInt("repeat", 0)
+        set(v) = prefs.edit().putInt("repeat", v).apply()
+    var eqOn: Boolean
+        get() = prefs.getBoolean("eq_on", false)
+        set(v) = prefs.edit().putBoolean("eq_on", v).apply()
+    var eqPreset: Int // -1 means custom bands
+        get() = prefs.getInt("eq_preset", 0)
+        set(v) = prefs.edit().putInt("eq_preset", v).apply()
+    /** Pre-amp followed by the band gains, in dB. */
+    fun eqValues(): FloatArray =
+        (prefs.getString("eq_values", "") ?: "").split(',').mapNotNull { it.toFloatOrNull() }.toFloatArray()
+    fun setEqValues(values: FloatArray) = prefs.edit().putString("eq_values", values.joinToString(",")).apply()
+    var adjBrightness: Float
+        get() = prefs.getFloat("adj_brightness", 1f)
+        set(v) = prefs.edit().putFloat("adj_brightness", v).apply()
+    var adjContrast: Float
+        get() = prefs.getFloat("adj_contrast", 1f)
+        set(v) = prefs.edit().putFloat("adj_contrast", v).apply()
+    var adjSaturation: Float
+        get() = prefs.getFloat("adj_saturation", 1f)
+        set(v) = prefs.edit().putFloat("adj_saturation", v).apply()
+    var adjGamma: Float
+        get() = prefs.getFloat("adj_gamma", 1f)
+        set(v) = prefs.edit().putFloat("adj_gamma", v).apply()
+    val adjustActive: Boolean
+        get() = adjBrightness != 1f || adjContrast != 1f || adjSaturation != 1f || adjGamma != 1f
     var seekSeconds: Int
         get() = prefs.getInt("seek", 10)
         set(v) = prefs.edit().putInt("seek", v).apply()
