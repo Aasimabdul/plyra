@@ -3,6 +3,7 @@ name: Plyra CI and release
 on:
   push:
     branches: [main, 'claude/**']
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -211,8 +212,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    # Publishes only from main, only after every build and runtime test above passed, and never overwrites a release.
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # Publishes from main or a v* tag, only after every build and runtime test above passed, and never overwrites a release.
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request'
     needs: [android, android-emulator, linux, windows]
     runs-on: ubuntu-latest
     permissions:
@@ -231,8 +232,14 @@ jobs:
         run: |
           version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
           tag="v$version"
-          if gh release view "$tag" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "$tag" >/dev/null 2>&1; then
-            echo "$tag already exists; not touching it"; exit 0
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "A release for $tag already exists; not touching it"; exit 0
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            # A pushed tag must match the version in the build files.
+            [ "$GITHUB_REF_NAME" = "$tag" ] || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+          elif git ls-remote --exit-code --tags origin "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists; its own run publishes it"; exit 0
           fi
           (cd dist && sha256sum * > SHA256SUMS.txt)
           { cat docs/RELEASE_NOTES.md; echo; echo '## Files'; echo; (cd dist && ls -l | awk 'NR>1 {printf "- `%s` — %.1f MB\n", $9, $5/1000000}'); } > notes.md

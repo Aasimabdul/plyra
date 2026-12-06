@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import android.view.View
 import android.widget.EditText
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.Locale
@@ -55,7 +54,8 @@ fun Context.prompt(title: String, hint: String, initial: String = "", onValue: (
         setText(initial)
         setSingleLine(true)
     }
-    AlertDialog.Builder(this).setTitle(title).setView(input)
-        .setPositiveButton("OK") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onValue) }
-        .setNegativeButton("Cancel", null).show()
+    GlassSheet(
+        this, title, content = input,
+        buttons = listOf(SheetButton("Cancel"), SheetButton("OK") { input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onValue) })
+    ).show()
 }

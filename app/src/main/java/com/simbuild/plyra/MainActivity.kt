@@ -25,11 +25,9 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.ArrayAdapter
 import android.widget.SeekBar
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -96,6 +94,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Themes.apply(this)
         super.onCreate(savedInstanceState)
         store = Store(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -103,6 +102,7 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         binding.controls.padForSystemBars()
+        stylePlayer()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         volumeControlStream = AudioManager.STREAM_MUSIC
 
@@ -170,6 +170,8 @@ class MainActivity : AppCompatActivity() {
         length = 0L
         voutCount = 0
         started = false
+        binding.audioArt.visibility = View.GONE
+        showPlaying(false)
         lastSaved = start
 
         player.stop()
@@ -232,26 +234,34 @@ class MainActivity : AppCompatActivity() {
     private fun onPlayerEvent(event: MediaPlayer.Event) {
         when (event.type) {
             MediaPlayer.Event.Playing -> {
-                binding.play.setImageResource(R.drawable.ic_pause)
+                showPlaying(true)
                 binding.buffering.visibility = View.GONE
                 if (!started) {
                     started = true
                     player.rate = store.speed
                     applyScale()
                     handler.postDelayed({ restoreTracks() }, 600)
+                    handler.postDelayed({
+                        if (!player.isReleased) {
+                            binding.audioArt.visibility = if (player.videoTracksCount <= 0 && voutCount == 0) View.VISIBLE else View.GONE
+                        }
+                    }, 800)
                     logState("playing")
                 }
                 scheduleHide()
             }
             MediaPlayer.Event.Paused -> {
-                binding.play.setImageResource(R.drawable.ic_play)
+                showPlaying(false)
                 savePosition()
                 logState("paused")
                 showControls(true)
             }
             MediaPlayer.Event.Buffering ->
                 binding.buffering.visibility = if (event.buffering < 100f) View.VISIBLE else View.GONE
-            MediaPlayer.Event.Vout -> voutCount = event.voutCount
+            MediaPlayer.Event.Vout -> {
+                voutCount = event.voutCount
+                if (voutCount > 0) binding.audioArt.visibility = View.GONE
+            }
             MediaPlayer.Event.LengthChanged -> {
                 length = event.lengthChanged
                 binding.duration.text = formatTime(length)
@@ -299,9 +309,8 @@ class MainActivity : AppCompatActivity() {
     private fun showError(message: String) {
         binding.buffering.visibility = View.GONE
         if (isFinishing) return
-        AlertDialog.Builder(this).setTitle("Cannot play").setMessage(message)
-            .setPositiveButton("Close") { _, _ -> finish() }
-            .setOnCancelListener { finish() }.show()
+        GlassSheet(this, "Cannot play", message, buttons = listOf(SheetButton("Close") { finish() }))
+            .show().dialog.setOnCancelListener { finish() }
     }
 
     private fun savePosition() {
@@ -321,6 +330,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---- Controls ------------------------------------------------------------------------------
+
+    /** Floating translucent panels over the video. */
+    private fun stylePlayer() {
+        // The video is on black whatever the theme, so system bar icons stay light here.
+        WindowCompat.getInsetsController(window, binding.root).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        binding.topBar.glass(30, 0.55f)
+        binding.seekPanel.glass(24, 0.55f)
+        binding.transport.glass(40, 0.6f)
+        binding.tools.glass(28, 0.55f)
+        binding.hint.glass(22, 0.75f)
+        binding.unlock.glass(28, 0.6f)
+        binding.audioArt.glass(36, 0.6f)
+    }
+
+    private fun showPlaying(playing: Boolean) {
+        binding.play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        binding.seekBar.playing = playing
+    }
 
     private fun bindControls() {
         binding.back.setOnClickListener { finish() }
@@ -504,13 +534,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun list(title: String, labels: List<String>, checked: Int, onPick: (Int) -> Unit) {
         handler.removeCallbacks(hideControls)
-        val builder = AlertDialog.Builder(this).setTitle(title).setNegativeButton("Close", null)
-        if (checked >= -1) {
-            builder.setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which -> dialog.dismiss(); onPick(which) }
-        } else {
-            builder.setItems(labels.toTypedArray()) { _, which -> onPick(which) }
-        }
-        builder.show()
+        glassMenu(title, labels, checked, onPick = onPick)
     }
 
     private fun audioMenu() {
@@ -553,17 +577,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun delayDialog(title: String, currentMicros: Long, apply: (Long) -> Unit) {
         var millis = currentMicros / 1000
-        val dialog = AlertDialog.Builder(this).setTitle(title).setMessage("$millis ms")
-            .setPositiveButton("Later +100", null).setNegativeButton("Earlier −100", null).setNeutralButton("Reset", null).create()
-        dialog.show()
+        lateinit var sheet: GlassSheet
         fun set(value: Long) {
             millis = value
             apply(millis * 1000)
-            dialog.setMessage("$millis ms")
+            sheet.setMessage("$millis ms")
         }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { set(millis + 100) }
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { set(millis - 100) }
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { set(0) }
+        sheet = GlassSheet(
+            this, title, "$millis ms",
+            buttons = listOf(
+                SheetButton("−100 ms", dismiss = false) { set(millis - 100) },
+                SheetButton("Reset", dismiss = false) { set(0) },
+                SheetButton("+100 ms", dismiss = false) { set(millis + 100) },
+                SheetButton("Close")
+            )
+        ).show()
     }
 
     private fun speedMenu() {
@@ -670,8 +698,6 @@ class MainActivity : AppCompatActivity() {
     /** Chromecast renderers found by libVLC. Nothing is listed unless it really answers on the network. */
     private fun castMenu() {
         stopDiscovery()
-        val found = mutableListOf<RendererItem>()
-        val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, mutableListOf("This device"))
         val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         multicast = wifi.createMulticastLock("plyra-cast").apply { setReferenceCounted(false); acquire() }
         val description = RendererDiscoverer.list(libVLC)?.firstOrNull()
@@ -679,21 +705,20 @@ class MainActivity : AppCompatActivity() {
             toast("This build of the engine has no cast discovery")
             return
         }
+        val sheet = GlassSheet(
+            this, "Searching for Chromecast devices…",
+            items = listOf(SheetItem("This device") { castTo(null) }), buttons = listOf(SheetButton("Cancel"))
+        )
         discoverer = RendererDiscoverer(libVLC, description.name).apply {
             setEventListener { event ->
                 if (event.type == RendererDiscoverer.Event.ItemAdded) {
                     val item = event.item
-                    found.add(item)
-                    adapter.add(item.displayName ?: item.name)
+                    sheet.add(SheetItem(item.displayName ?: item.name) { castTo(item) })
                 }
             }
             start()
         }
-        AlertDialog.Builder(this).setTitle("Searching for Chromecast devices…")
-            .setAdapter(adapter) { _, which -> castTo(if (which == 0) null else found[which - 1]) }
-            .setNegativeButton("Cancel", null)
-            .setOnDismissListener { handler.post { stopDiscovery() } }
-            .show()
+        sheet.show().dialog.setOnDismissListener { handler.post { stopDiscovery() } }
     }
 
     private fun castTo(item: RendererItem?) {

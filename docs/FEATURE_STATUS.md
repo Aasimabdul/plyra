@@ -1,4 +1,4 @@
-# Plyra 0.3.0 feature status
+# Plyra 0.4.0 feature status
 
 **Tested** means an automated check or a reviewed screenshot confirmed it. Android tests ran an x86_64 build of the
 release configuration on an Android 14 emulator. The ARM APKs have not been installed on a device, and audible sound
@@ -28,6 +28,10 @@ has not been verified on any platform.
 | Double-tap and swipe seek, brightness swipe, previous/next, speed, aspect modes | Implemented but not runtime-tested |
 | Home screen listing all videos, playback from it | Implemented and tested |
 | Home List, Stack and Grid views, remembered; video thumbnails (Android 14 only) | Implemented and tested |
+| Ten MuPlayer themes, remembered; Liquid Glass switch; stacked glass menus | Implemented and tested |
+| Blur behind menus (Android 12+, where the device allows it) | Implemented but not runtime-tested |
+| Wave seek bar and glass player controls | Implemented and tested |
+| Audio-file artwork panel; ambient lighting and theme transition animation from MuPlayer | Artwork panel implemented but not runtime-tested; ambient lighting and transitions not implemented |
 | Folders tab (videos and songs; open a folder, go back) | Implemented and tested |
 | Search, sort, refresh, rescan on media changes; removable storage; very large libraries | Implemented but not runtime-tested |
 | Small-phone and tablet layouts | Implemented and tested (same single-column layout; no tablet-specific design) |

@@ -1,6 +1,7 @@
 package com.simbuild.plyra
 
 import android.net.Uri
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +27,7 @@ data class Row(
 const val STYLE_LIST = 0
 const val STYLE_STACK = 1
 const val STYLE_GRID = 2
+const val STYLE_PILL = 3
 
 /** One lazy list used by every screen. */
 class RowAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -50,7 +52,7 @@ class RowAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return when (viewType) {
+        val holder = when (viewType) {
             HEADER -> {
                 val density = parent.resources.displayMetrics.density
                 HeaderHolder(TextView(parent.context).apply {
@@ -58,7 +60,7 @@ class RowAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     setPadding(0, (12 * density).toInt(), 0, (4 * density).toInt())
                     minHeight = (48 * density).toInt() // touch target for tappable headers
                     gravity = android.view.Gravity.CENTER_VERTICAL
-                    setTextColor(context.getColor(R.color.muted))
+                    setTextColor(context.themeColor(R.attr.plyraMuted))
                     textSize = 13f
                 })
             }
@@ -69,6 +71,15 @@ class RowAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             else -> ItemRowBinding.inflate(inflater, parent, false)
                 .let { ItemHolder(it.root, it.rowTitle, it.rowSubtitle, it.icon, it.thumb, it) }
         }
+        if (holder is ItemHolder) {
+            val view = holder.itemView
+            view.glass(if (viewType == STYLE_PILL) 36 else 20, if (viewType == STYLE_PILL) 0.8f else 0.6f)
+            val ripple = TypedValue()
+            view.context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+            view.foreground = view.context.getDrawable(ripple.resourceId)
+            if (viewType == STYLE_PILL) holder.itemView.setPadding(view.paddingLeft * 2, view.paddingTop, view.paddingRight * 2, view.paddingBottom)
+        }
+        return holder
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
