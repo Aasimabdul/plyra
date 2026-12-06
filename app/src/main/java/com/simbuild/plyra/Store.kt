@@ -57,6 +57,12 @@ class Store(context: Context) {
     var resume: Boolean
         get() = prefs.getBoolean("resume", true)
         set(v) = prefs.edit().putBoolean("resume", v).apply()
+    var sort: Int // 0 newest, 1 name, 2 longest
+        get() = prefs.getInt("sort", 0)
+        set(v) = prefs.edit().putInt("sort", v).apply()
+    var view: Int // Home videos: STYLE_LIST, STYLE_STACK or STYLE_GRID
+        get() = prefs.getInt("view", STYLE_LIST)
+        set(v) = prefs.edit().putInt("view", v).apply()
     var seekSeconds: Int
         get() = prefs.getInt("seek", 10)
         set(v) = prefs.edit().putInt("seek", v).apply()

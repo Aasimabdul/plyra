@@ -5,18 +5,43 @@
     android:background="@color/navy"
     android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/title"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
         android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="8dp"
-        android:text="Plyra"
-        android:textColor="@color/text"
-        android:textSize="22sp"
-        android:textStyle="bold"/>
+        android:paddingEnd="4dp">
+
+        <TextView
+            android:id="@+id/title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Plyra"
+            android:textColor="@color/text"
+            android:textSize="22sp"
+            android:textStyle="bold"/>
+
+        <ImageButton
+            android:id="@+id/viewMode"
+            style="@style/Plyra.IconButton"
+            android:contentDescription="Change view"
+            android:src="@drawable/ic_view"/>
+
+        <ImageButton
+            android:id="@+id/refresh"
+            style="@style/Plyra.IconButton"
+            android:contentDescription="Refresh library"
+            android:src="@drawable/ic_rotate"/>
+
+        <ImageButton
+            android:id="@+id/openMedia"
+            style="@style/Plyra.IconButton"
+            android:contentDescription="Open media"
+            android:src="@drawable/ic_add"/>
+    </LinearLayout>
 
     <EditText
         android:id="@+id/search"
@@ -50,7 +75,7 @@
         android:layout_height="60dp"
         android:background="@color/surface">
         <TextView android:id="@+id/tabHome" style="@style/Plyra.Tab" android:drawableTop="@drawable/ic_home" android:text="Home"/>
-        <TextView android:id="@+id/tabLibrary" style="@style/Plyra.Tab" android:drawableTop="@drawable/ic_library" android:text="Library"/>
+        <TextView android:id="@+id/tabFolders" style="@style/Plyra.Tab" android:drawableTop="@drawable/ic_folder" android:text="Folders"/>
         <TextView android:id="@+id/tabNetwork" style="@style/Plyra.Tab" android:drawableTop="@drawable/ic_network" android:text="Network"/>
         <TextView android:id="@+id/tabSettings" style="@style/Plyra.Tab" android:drawableTop="@drawable/ic_settings" android:text="Settings"/>
     </LinearLayout>

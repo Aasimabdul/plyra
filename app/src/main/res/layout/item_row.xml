@@ -7,12 +7,24 @@
     android:gravity="center_vertical"
     android:minHeight="60dp"
     android:padding="12dp">
-    <ImageView
-        android:id="@+id/icon"
+    <FrameLayout
+        android:id="@+id/picture"
         android:layout_width="28dp"
-        android:layout_height="28dp"
-        android:importantForAccessibility="no"
-        app:tint="@color/cyan"/>
+        android:layout_height="28dp">
+        <ImageView
+            android:id="@+id/icon"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            app:tint="@color/cyan"/>
+        <ImageView
+            android:id="@+id/thumb"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop"/>
+    </FrameLayout>
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"

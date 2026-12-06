@@ -1,11 +1,15 @@
 package com.simbuild.plyra
 
+import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import com.simbuild.plyra.databinding.ItemCardBinding
 import com.simbuild.plyra.databinding.ItemRowBinding
+import com.simbuild.plyra.databinding.ItemTileBinding
 
 data class Row(
     val title: String,
@@ -14,8 +18,14 @@ data class Row(
     val progress: Int = -1,
     val header: Boolean = false,
     val onLongClick: (() -> Unit)? = null,
+    val thumb: Uri? = null,
+    val style: Int = STYLE_LIST,
     val onClick: (() -> Unit)? = null
 )
+
+const val STYLE_LIST = 0
+const val STYLE_STACK = 1
+const val STYLE_GRID = 2
 
 /** One lazy list used by every screen. */
 class RowAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -27,40 +37,79 @@ class RowAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     }
 
     override fun getItemCount() = rows.size
-    override fun getItemViewType(position: Int) = if (rows[position].header) 1 else 0
+    override fun getItemViewType(position: Int) = if (rows[position].header) HEADER else rows[position].style
+
+    /** Grid tiles take one column; everything else takes the whole width. */
+    fun isTile(position: Int) = getItemViewType(position) == STYLE_GRID
 
     private class HeaderHolder(val text: TextView) : RecyclerView.ViewHolder(text)
-    private class ItemHolder(val binding: ItemRowBinding) : RecyclerView.ViewHolder(binding.root)
+    private class ItemHolder(
+        root: View, val title: TextView, val subtitle: TextView, val icon: ImageView, val thumb: ImageView,
+        val row: ItemRowBinding? = null
+    ) : RecyclerView.ViewHolder(root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        if (viewType == 1) {
-            val density = parent.resources.displayMetrics.density
-            return HeaderHolder(TextView(parent.context).apply {
-                layoutParams = RecyclerView.LayoutParams(-1, -2)
-                setPadding(0, (20 * density).toInt(), 0, (4 * density).toInt())
-                setTextColor(context.getColor(R.color.muted))
-                textSize = 13f
-            })
+        val inflater = LayoutInflater.from(parent.context)
+        return when (viewType) {
+            HEADER -> {
+                val density = parent.resources.displayMetrics.density
+                HeaderHolder(TextView(parent.context).apply {
+                    layoutParams = RecyclerView.LayoutParams(-1, -2)
+                    setPadding(0, (12 * density).toInt(), 0, (4 * density).toInt())
+                    minHeight = (48 * density).toInt() // touch target for tappable headers
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setTextColor(context.getColor(R.color.muted))
+                    textSize = 13f
+                })
+            }
+            STYLE_STACK -> ItemCardBinding.inflate(inflater, parent, false)
+                .let { ItemHolder(it.root, it.rowTitle, it.rowSubtitle, it.icon, it.thumb) }
+            STYLE_GRID -> ItemTileBinding.inflate(inflater, parent, false)
+                .let { ItemHolder(it.root, it.rowTitle, it.rowSubtitle, it.icon, it.thumb) }
+            else -> ItemRowBinding.inflate(inflater, parent, false)
+                .let { ItemHolder(it.root, it.rowTitle, it.rowSubtitle, it.icon, it.thumb, it) }
         }
-        return ItemHolder(ItemRowBinding.inflate(LayoutInflater.from(parent.context), parent, false))
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val row = rows[position]
         if (holder is HeaderHolder) {
             holder.text.text = row.title
+            holder.text.setOnClickListener(row.onClick?.let { action -> View.OnClickListener { action() } })
+            holder.text.isClickable = row.onClick != null
             return
         }
-        val b = (holder as ItemHolder).binding
-        b.rowTitle.text = row.title
-        b.rowSubtitle.text = row.subtitle
-        b.rowSubtitle.visibility = if (row.subtitle.isEmpty()) View.GONE else View.VISIBLE
-        b.rowProgress.visibility = if (row.progress < 0) View.GONE else View.VISIBLE
-        b.rowProgress.progress = row.progress.coerceAtLeast(0)
-        b.icon.visibility = if (row.icon == 0) View.GONE else View.VISIBLE
-        if (row.icon != 0) b.icon.setImageResource(row.icon)
-        b.root.setOnClickListener(row.onClick?.let { action -> View.OnClickListener { action() } })
-        b.root.isClickable = row.onClick != null
-        b.root.setOnLongClickListener(row.onLongClick?.let { action -> View.OnLongClickListener { action(); true } })
+        val item = holder as ItemHolder
+        item.title.text = row.title
+        item.subtitle.text = row.subtitle
+        item.subtitle.visibility = if (row.subtitle.isEmpty()) View.GONE else View.VISIBLE
+        item.row?.let { b ->
+            b.rowProgress.visibility = if (row.progress < 0) View.GONE else View.VISIBLE
+            b.rowProgress.progress = row.progress.coerceAtLeast(0)
+            b.picture.visibility = if (row.icon == 0) View.GONE else View.VISIBLE
+            // A list row with a preview gets a wider picture box than a plain icon.
+            val density = b.root.resources.displayMetrics.density
+            val width = ((if (row.thumb != null) 72 else 28) * density).toInt()
+            val height = ((if (row.thumb != null) 44 else 28) * density).toInt()
+            if (b.picture.layoutParams.width != width) {
+                b.picture.layoutParams = b.picture.layoutParams.also { it.width = width; it.height = height }
+            }
+        }
+        if (row.icon != 0) item.icon.setImageResource(row.icon)
+        item.icon.visibility = View.VISIBLE
+        if (row.thumb == null) {
+            item.thumb.tag = null
+            item.thumb.setImageDrawable(null)
+        } else {
+            Thumbnails.load(item.thumb, row.thumb) { shown -> item.icon.visibility = if (shown) View.INVISIBLE else View.VISIBLE }
+        }
+        val view = item.itemView
+        view.setOnClickListener(row.onClick?.let { action -> View.OnClickListener { action() } })
+        view.isClickable = row.onClick != null
+        view.setOnLongClickListener(row.onLongClick?.let { action -> View.OnLongClickListener { action(); true } })
+    }
+
+    private companion object {
+        const val HEADER = -1
     }
 }
