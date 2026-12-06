@@ -10,7 +10,16 @@ shot() { adb exec-out screencap -p > "$out/$1.png"; }
 waitlog() { for _ in $(seq "$1"); do adb logcat -d -s Plyra:* | grep -Eq "$2" && return 0; sleep 1; done; return 1; }
 check() { if waitlog "$2" "$3"; then result PASS "$1"; else result FAIL "$1"; adb logcat -d -s Plyra:* | tail -8; fi; }
 # uiautomator cannot dump while the player is animating, so never read a stale file. Pause before inspecting the player.
-dump() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null; }
+dump() {
+  local xml
+  for _ in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    xml=$(adb shell cat /sdcard/ui.xml 2>/dev/null)
+    [ -n "$xml" ] && break
+    sleep 1
+  done
+  printf '%s\n' "$xml"
+}
 has() { dump | grep -q "$1"; }
 lastt() { adb logcat -d -s Plyra:* | grep -o ' t=[0-9]*' | tail -1 | cut -d= -f2; }
 key() { adb shell input keyevent "$1"; sleep 2; }
@@ -153,8 +162,10 @@ key KEYCODE_MEDIA_PAUSE
 controls
 if tap "Rotate screen"; then shot rotation-menu-landscape; tap "Automatic"; fi
 check rotation-automatic-choice 5 'orientation-set Automatic'
+sleep 2
+# "Automatic" follows the system rotation setting: choose portrait there and the player must follow.
+adb shell settings put system user_rotation 0
 sleep 3
-adb shell dumpsys window displays | grep -E "mUserRotation|mCurrentAppOrientation|mLastOrientation" | head -5
 key KEYCODE_MEDIA_PAUSE
 shot rotation-back
 python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size; sys.exit(0 if h>w else 1)' "$out/rotation-back.png" \
