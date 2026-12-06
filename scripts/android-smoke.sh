@@ -149,13 +149,16 @@ check rotation-menu-choice 10 'orientation-set Landscape'
 sleep 3; shot rotation-landscape-forced
 python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size; sys.exit(0 if w>h else 1)' "$out/rotation-landscape-forced.png" \
   && result PASS rotation-applied || result FAIL rotation-applied
+key KEYCODE_MEDIA_PAUSE
 controls
 if tap "Rotate screen"; then tap "Automatic"; fi
 sleep 3
+key KEYCODE_MEDIA_PAUSE
 shot rotation-back
 python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size; sys.exit(0 if h>w else 1)' "$out/rotation-back.png" \
   && result PASS rotation-back-to-system || result FAIL rotation-back-to-system
 
+key KEYCODE_MEDIA_PAUSE
 controls
 if tap "Equalizer"; then shot equalizer-menu; tap "Equalizer: Off"; fi
 check equalizer-on 10 'equalizer preset=[0-9]+ ok=true'
@@ -171,10 +174,12 @@ im=Image.open(sys.argv[1]).convert("RGB"); w,h=im.size
 px=list(im.crop((0,int(h*0.3),w,int(h*0.7))).resize((100,100)).getdata())
 print(sum(1 for p in px if max(p)>150 and max(p)-min(p)>100), sum(1 for p in px if max(p)>90 and max(p)-min(p)<25))' "$out/$1.png"; }
 key KEYCODE_MEDIA_PLAY; sleep 2; shot adjust-before; before=$(colourful adjust-before)
+key KEYCODE_MEDIA_PAUSE
 controls
 if tap "Video adjustments"; then shot adjust-menu; tap "Black and white"; fi
 check adjust-applied 15 'adjust-applied active=true'
 waitlog 20 'state=playing t=[1-9][0-9]{3}'; sleep 3; shot adjust-bw; bw=$(colourful adjust-bw)
+key KEYCODE_MEDIA_PAUSE
 echo "colour px before: $before  black-and-white: $bw"
 read -r c0 g0 <<<"$before"; read -r c1 g1 <<<"$bw"
 if [ "${c0:-0}" -gt 1500 ] && [ "${c1:-9999}" -lt 150 ] && [ "${g1:-0}" -gt 1500 ]; then result PASS video-adjust-black-and-white; else result FAIL video-adjust-black-and-white; fi
@@ -205,26 +210,36 @@ if [ -n "$dlnalog" ]; then
   sleep 2
   grep -q "ACTION SetAVTransportURI URI http://" "$dlnalog" && grep -q "ACTION Play" "$dlnalog" && result PASS dlna-renderer-received-uri || result FAIL dlna-renderer-received-uri
   shot dlna-casting
-  has "Casting to Plyra Test TV" && result PASS dlna-banner || result FAIL dlna-banner
 
-  # The renderer fetches the video from Plyra's own HTTP server; do exactly that over a forwarded port, with a Range request.
+  # The renderer fetches the video from Plyra's own HTTP server. Do exactly that from the emulator itself, with a Range request.
   url=$(sed -n 's/.*SetAVTransportURI URI //p' "$dlnalog" | tail -1)
-  port=$(adb logcat -d -s Plyra:* | sed -n 's/.*dlna-server port=\([0-9]*\).*/\1/p' | tail -1)
-  path=${url#http://*/}
-  if [ -n "$port" ] && adb forward tcp:$port tcp:$port >/dev/null; then
-    code=$(curl -s -o "$out/dlna-range.bin" -w '%{http_code}' -H 'Range: bytes=0-99' "http://127.0.0.1:$port/$path")
-    head -c 100 "$fx/plyra_multi.mkv" | cmp -s - "$out/dlna-range.bin" && same=1 || same=0
-    echo "range request: $code, bytes identical: $same"
-    [ "$code" = 206 ] && [ $same = 1 ] && result PASS dlna-http-range || result FAIL dlna-http-range
-    bad=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/0000000000000000/plyra_multi.mkv")
-    [ "$bad" = 404 ] && result PASS dlna-server-needs-token || result FAIL dlna-server-needs-token
-  else result FAIL dlna-http-range; fi
+  hostport=${url#http://}; hostport=${hostport%%/*}; path=${url#http://*/}
+  dlna_get() { # PATH [extra header line]
+    python3 -c 'import sys; sys.stdout.buffer.write(("GET /%s HTTP/1.1\r\nHost: %s\r\n%sConnection: close\r\n\r\n" % (sys.argv[1], sys.argv[2], sys.argv[3] + "\r\n" if sys.argv[3] else "")).encode())' "$1" "$hostport" "${2:-}" > "$out/req.txt"
+    adb push "$out/req.txt" /data/local/tmp/req.txt >/dev/null
+    adb exec-out "nc -w 5 ${hostport%:*} ${hostport#*:} < /data/local/tmp/req.txt" > "$out/resp.bin"
+  }
+  dlna_get "$path" 'Range: bytes=0-99'
+  head -c 100 "$fx/plyra_multi.mkv" > "$out/expect.bin"
+  python3 - "$out/resp.bin" "$out/expect.bin" <<'EOF' && result PASS dlna-http-range || result FAIL dlna-http-range
+import sys
+raw = open(sys.argv[1], "rb").read(); head, _, body = raw.partition(b"\r\n\r\n")
+print("range response:", head.split(b"\r\n")[0], len(body), "bytes")
+sys.exit(0 if b" 206 " in head.split(b"\r\n")[0] and body == open(sys.argv[2], "rb").read() else 1)
+EOF
+  dlna_get "0000000000000000/plyra_multi.mkv"
+  head -1 "$out/resp.bin" | grep -q " 404 " && result PASS dlna-server-needs-token || { result FAIL dlna-server-needs-token; head -c 200 "$out/resp.bin"; }
 
-  controls; tap "Play or pause"; sleep 2
+  # Pause with the media key. While the device plays, the wave bar animates and uiautomator cannot dump.
+  key KEYCODE_MEDIA_PAUSE
   grep -q "ACTION Pause" "$dlnalog" && result PASS dlna-pause || result FAIL dlna-pause
-  tap "Seek forward"; sleep 2
-  grep -q "ACTION Seek" "$dlnalog" && result PASS dlna-seek || result FAIL dlna-seek
-  tap "Play or pause"; sleep 1
+  has "Casting to Plyra Test TV" && result PASS dlna-banner || result FAIL dlna-banner
+  seeks=$(grep -c "ACTION Seek" "$dlnalog")
+  controls; tap "Seek forward"; sleep 2
+  [ "$(grep -c 'ACTION Seek' "$dlnalog")" -gt "$seeks" ] && result PASS dlna-seek || result FAIL dlna-seek
+  key KEYCODE_MEDIA_PLAY
+  [ "$(grep -c 'ACTION Play' "$dlnalog")" -ge 2 ] && result PASS dlna-resume || result FAIL dlna-resume
+  key KEYCODE_MEDIA_PAUSE
   controls
   if tap "Cast"; then tap "This device"; fi
   sleep 3
@@ -232,7 +247,6 @@ if [ -n "$dlnalog" ]; then
   check dlna-back-to-local 20 'state=playing t=[0-9]+'
   key KEYCODE_MEDIA_PAUSE
 fi
-
 
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1; sleep 3; shot player-landscape
