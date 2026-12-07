@@ -11,7 +11,7 @@ import com.simbuild.plyra.databinding.ActivityHomeBinding
 fun styleHome(binding: ActivityHomeBinding) {
     binding.root.background = BackdropDrawable(binding.root.context)
     val density = binding.root.resources.displayMetrics.density
-    binding.search.glass(24)
+    binding.search.card(24)
     binding.search.setPadding((18 * density).toInt(), 0, (18 * density).toInt(), 0)
     binding.tabBar.glass(28, 0.72f)
 }

@@ -73,7 +73,8 @@ class RowAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         }
         if (holder is ItemHolder) {
             val view = holder.itemView
-            view.glass(if (viewType == STYLE_PILL) 36 else 20, if (viewType == STYLE_PILL) 0.8f else 0.6f)
+            // Content is solid; only the Stack view is drawn as a pile of cards.
+            view.card(if (viewType == STYLE_PILL) 36 else 16, stack = viewType == STYLE_STACK)
             val ripple = TypedValue()
             view.context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
             view.foreground = view.context.getDrawable(ripple.resourceId)

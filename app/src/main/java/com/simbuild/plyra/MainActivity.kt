@@ -80,6 +80,8 @@ class MainActivity : AppCompatActivity() {
     private var dlnaPlaying = false
     private var dlnaStarted = false
     private var dlnaCommandAt = 0L
+    private var chromecast: RendererItem? = null
+    private var chromecastName = ""
     @Volatile private var castSearch = false
     private var equalizer: MediaPlayer.Equalizer? = null
 
@@ -182,7 +184,7 @@ class MainActivity : AppCompatActivity() {
         )
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (locked) showHint("Controls are locked") else finish()
+                if (locked) showHint("Controls are locked") else leave()
             }
         })
         attach()
@@ -455,10 +457,58 @@ class MainActivity : AppCompatActivity() {
     private fun showPlaying(playing: Boolean) {
         binding.play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         binding.seekBar.playing = playing
+        if (isCasting()) publishCast(playing)
+    }
+
+    private fun isCasting() = dlna != null || chromecast != null
+
+    /** Leaving the player while casting keeps the cast going in the background, as in VLC: the notification stays. */
+    private fun leave() {
+        if (isCasting()) {
+            Log.i("Plyra", "cast-background")
+            moveTaskToBack(true)
+        } else finish()
+    }
+
+    /** Shows or refreshes the cast notification (cast icon, title, device, pause and stop). */
+    private fun publishCast(playing: Boolean = isPlayingNow()) {
+        val device = if (dlna != null) dlnaName else chromecastName
+        CastBridge.onCommand = ::castCommand
+        CastBridge.update(this, CastBridge.State(name, device, playing, time, length))
+    }
+
+    /** Commands from the notification and lock screen. */
+    private fun castCommand(command: String) {
+        if (isFinishing || isDestroyed) return
+        when {
+            command == "toggle" -> togglePlay()
+            command == "play" -> resumeNow()
+            command == "pause" -> pauseNow()
+            command.startsWith("seek:") -> command.substring(5).toLongOrNull()?.let { seekTo(it) }
+            command == "stop" -> stopCasting()
+        }
+    }
+
+    private fun stopCasting() {
+        if (dlna != null) stopDlna(resumeLocal = false)
+        chromecast?.let {
+            chromecast = null
+            player.stop()
+            player.setRenderer(null)
+            updateCastUi()
+            CastBridge.end(this)
+        }
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) showHint("Casting stopped") else finish()
+    }
+
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 33)
     }
 
     private fun bindControls() {
-        binding.back.setOnClickListener { finish() }
+        binding.back.setOnClickListener { leave() }
         binding.play.setOnClickListener {
             togglePlay()
             scheduleHide()
@@ -522,6 +572,17 @@ class MainActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_MEDIA_PAUSE -> pauseNow()
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seekBy(store.seekSeconds * 1000L)
             KeyEvent.KEYCODE_MEDIA_REWIND -> seekBy(-store.seekSeconds * 1000L)
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                val controller = dlna
+                if (controller?.renderer?.volumeUrl == null) return super.onKeyDown(keyCode, event)
+                val delta = if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) 5 else -5
+                worker.execute {
+                    val now = runCatching { controller.volume() }.getOrNull() ?: return@execute
+                    val next = (now + delta).coerceIn(0, 100)
+                    runCatching { controller.setVolume(next) }
+                    runOnUiThread { showHint("Device volume $next") }
+                }
+            }
             KeyEvent.KEYCODE_MEDIA_NEXT -> step(1)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> step(-1)
             else -> return super.onKeyDown(keyCode, event)
@@ -540,6 +601,7 @@ class MainActivity : AppCompatActivity() {
             val position = time
             worker.execute { runCatching { controller.seek(position) } }
         } else player.time = time
+        if (isCasting()) publishCast()
     }
 
     private fun seekBy(delta: Long) {
@@ -874,7 +936,7 @@ class MainActivity : AppCompatActivity() {
         val sheet = GlassSheet(
             this, "Cast to…", "Looking for devices on this network…",
             items = listOf(
-                SheetItem("This device", R.drawable.ic_play, checked = dlna == null) {
+                SheetItem("This device", R.drawable.ic_play, checked = !isCasting()) {
                     if (dlna != null) stopDlna(resumeLocal = true) else castTo(null)
                 },
                 SheetItem("Add DLNA device by address…", R.drawable.ic_add) { addDlnaByAddress() }
@@ -931,7 +993,9 @@ class MainActivity : AppCompatActivity() {
         dlnaName = renderer.name
         dlnaStarted = false
         dlnaPlaying = false
+        chromecast?.let { chromecast = null; player.setRenderer(null) }
         updateCastUi()
+        askForNotifications()
         showHint("Casting to ${renderer.name}")
         open(current, time, name)
     }
@@ -956,7 +1020,7 @@ class MainActivity : AppCompatActivity() {
                 result.onSuccess {
                     Log.i("Plyra", "dlna-start ok")
                     dlnaPlaying = true
-                    showPlaying(true)
+                    showPlaying(true) // also starts the cast notification
                     handler.removeCallbacks(dlnaTick)
                     handler.postDelayed(dlnaTick, 1_000)
                 }
@@ -981,17 +1045,19 @@ class MainActivity : AppCompatActivity() {
             server?.stop()
         }
         updateCastUi()
+        if (chromecast == null) CastBridge.end(this)
         Log.i("Plyra", "dlna-stopped")
         if (resumeLocal) uri?.let { open(it, time, name) }
     }
 
     private fun updateCastUi() {
-        val on = dlna != null
+        val on = isCasting()
         ImageViewCompat.setImageTintList(
             binding.cast, ColorStateList.valueOf(themeColor(if (on) R.attr.plyraAccent else R.attr.plyraText))
         )
+        binding.cast.setImageResource(if (on) R.drawable.ic_cast_connected else R.drawable.ic_cast)
         binding.castBanner.visibility = if (on) View.VISIBLE else View.GONE
-        binding.castBanner.text = "Casting to $dlnaName\nThe controls here control that device."
+        binding.castBanner.text = "Casting to ${if (dlna != null) dlnaName else chromecastName}\nThe controls here control that device."
     }
 
     private fun castTo(item: RendererItem?) {
@@ -1000,8 +1066,15 @@ class MainActivity : AppCompatActivity() {
         if (dlna != null) stopDlna(resumeLocal = false)
         player.stop()
         player.setRenderer(item)
+        chromecast = item
+        chromecastName = item?.let { it.displayName ?: it.name } ?: ""
+        updateCastUi()
+        if (item != null) {
+            askForNotifications()
+            publishCast(true)
+        } else CastBridge.end(this)
         open(current, position, name)
-        showHint(if (item == null) "Playing on this device" else "Casting to ${item.displayName ?: item.name}")
+        showHint(if (item == null) "Playing on this device" else "Casting to $chromecastName")
     }
 
     private fun stopDiscovery() {
@@ -1057,7 +1130,8 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         if (::player.isInitialized) {
             savePosition()
-            if (player.isPlaying) player.pause()
+            // While casting the picture is on the other device, so playback goes on in the background.
+            if (player.isPlaying && !isCasting()) player.pause()
             // Release the surface while hidden; it is recreated in onStart to avoid a black screen.
             player.setVideoTrackEnabled(false)
             player.detachViews()
@@ -1069,6 +1143,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         stopDlna(resumeLocal = false)
+        CastBridge.end(this)
         worker.shutdown()
         if (::player.isInitialized) {
             stopDiscovery()

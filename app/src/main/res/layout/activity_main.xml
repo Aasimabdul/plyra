@@ -69,9 +69,13 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="top"
-            android:layout_margin="8dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="12dp"
             android:gravity="center_vertical"
-            android:padding="2dp">
+            android:minHeight="48dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
             <ImageButton android:id="@+id/back" style="@style/Plyra.IconButton" android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/ic_back" android:contentDescription="Back"/>
             <TextView
                 android:id="@+id/fileName"
@@ -80,10 +84,13 @@
                 android:layout_weight="1"
                 android:ellipsize="middle"
                 android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="8dp"
                 android:textColor="?attr/plyraText"
                 android:textSize="15sp"
                 android:textStyle="bold"/>
             <ImageButton android:id="@+id/cast" style="@style/Plyra.IconButton" android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/ic_cast" android:contentDescription="Cast"/>
+            <ImageButton android:id="@+id/tools" style="@style/Plyra.IconButton" android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/ic_tune" android:contentDescription="Tools"/>
             <ImageButton android:id="@+id/lock" style="@style/Plyra.IconButton" android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/ic_lock" android:contentDescription="Lock controls"/>
             <ImageButton android:id="@+id/more" style="@style/Plyra.IconButton" android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/ic_more" android:contentDescription="More options"/>
         </LinearLayout>
@@ -93,9 +100,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="10dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="12dp"
             android:layoutDirection="ltr"
             android:orientation="vertical"
             android:paddingStart="10dp"
@@ -126,14 +133,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="54dp"
                 android:gravity="center">
-                <ImageButton android:id="@+id/previous" style="@style/Plyra.IconButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:src="@drawable/ic_prev" android:contentDescription="Previous file"/>
                 <ImageButton android:id="@+id/rotate" style="@style/Plyra.IconButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:src="@drawable/ic_rotate" android:contentDescription="Rotate screen"/>
+                <ImageButton android:id="@+id/previous" style="@style/Plyra.IconButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:src="@drawable/ic_prev" android:contentDescription="Previous file"/>
                 <ImageButton android:id="@+id/rewind" style="@style/Plyra.IconButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:src="@drawable/ic_rewind" android:contentDescription="Seek backward"/>
-                <ImageButton android:id="@+id/play" style="@style/Plyra.IconButton" android:layout_width="52dp" android:layout_height="52dp" android:background="@drawable/play_circle" android:src="@drawable/ic_play" android:contentDescription="Play or pause" app:tint="?attr/plyraOnAccent"/>
+                <ImageButton android:id="@+id/play" style="@style/Plyra.IconButton" android:layout_width="52dp" android:layout_height="52dp" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:background="@drawable/play_circle" android:src="@drawable/ic_play" android:contentDescription="Play or pause" app:tint="?attr/plyraOnAccent"/>
                 <ImageButton android:id="@+id/forward" style="@style/Plyra.IconButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:src="@drawable/ic_forward" android:contentDescription="Seek forward"/>
-                <ImageButton android:id="@+id/aspect" style="@style/Plyra.IconButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:src="@drawable/ic_aspect" android:contentDescription="Aspect ratio"/>
                 <ImageButton android:id="@+id/next" style="@style/Plyra.IconButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:src="@drawable/ic_next" android:contentDescription="Next file"/>
-                <ImageButton android:id="@+id/tools" style="@style/Plyra.IconButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:src="@drawable/ic_tune" android:contentDescription="Tools"/>
+                <ImageButton android:id="@+id/aspect" style="@style/Plyra.IconButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:src="@drawable/ic_aspect" android:contentDescription="Aspect ratio"/>
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
