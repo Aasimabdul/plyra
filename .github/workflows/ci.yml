@@ -94,6 +94,10 @@ jobs:
           pip install pyftpdlib pillow
           mkdir ftproot && cp fixtures/plyra_multi.mkv ftproot/
           nohup python3 -m pyftpdlib -p 2121 -d ftproot -n 10.0.2.2 -r 30000-30009 > ftp.log 2>&1 &
+      - name: Start a mock DLNA renderer
+        run: |
+          nohup python3 scripts/mock-dlna-renderer.py 8200 "$PWD/dlna.log" > dlna-mock.out 2>&1 &
+          sleep 2; curl -sf http://127.0.0.1:8200/desc.xml | grep -q "Plyra Test TV"
       - name: Smoke test on Android 14
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -102,7 +106,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: scripts/android-smoke.sh apk/emulator.apk fixtures shots
+          script: scripts/android-smoke.sh apk/emulator.apk fixtures shots dlna.log
       - name: Print screenshots
         if: always()
         run: python3 scripts/print-shots.py shots || true

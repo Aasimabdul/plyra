@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Black-box smoke test of the release APK on an emulator. Usage: android-smoke.sh APK FIXTURES OUTDIR
+# Black-box smoke test of the release APK on an emulator. Usage: android-smoke.sh APK FIXTURES OUTDIR [MOCK_RENDERER_LOG]
 set -uo pipefail
-apk="$1"; fx="$2"; out="$3"; mkdir -p "$out"
+apk="$1"; fx="$2"; out="$3"; dlnalog="${4:-}"; mkdir -p "$out"
 pkg=com.simbuild.plyra
 fail=0
 result() { echo "RESULT $1 $2" | tee -a "$out/results.txt"; [ "$1" = FAIL ] && fail=1; return 0; }
@@ -10,7 +10,16 @@ shot() { adb exec-out screencap -p > "$out/$1.png"; }
 waitlog() { for _ in $(seq "$1"); do adb logcat -d -s Plyra:* | grep -Eq "$2" && return 0; sleep 1; done; return 1; }
 check() { if waitlog "$2" "$3"; then result PASS "$1"; else result FAIL "$1"; adb logcat -d -s Plyra:* | tail -8; fi; }
 # uiautomator cannot dump while the player is animating, so never read a stale file. Pause before inspecting the player.
-dump() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null; }
+dump() {
+  local xml
+  for _ in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    xml=$(adb shell cat /sdcard/ui.xml 2>/dev/null)
+    [ -n "$xml" ] && break
+    sleep 1
+  done
+  printf '%s\n' "$xml"
+}
 has() { dump | grep -q "$1"; }
 lastt() { adb logcat -d -s Plyra:* | grep -o ' t=[0-9]*' | tail -1 | cut -d= -f2; }
 key() { adb shell input keyevent "$1"; sleep 2; }
@@ -31,14 +40,17 @@ tap() {
   xy=$(dump | python3 -c '
 import re,sys
 want=sys.argv[1]
-for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
-    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
-    if want in (a.get("text"), a.get("content-desc")) or a.get("text","").startswith(want):
-        x1,y1,x2,y2=map(int,re.findall(r"\d+",a["bounds"])); print((x1+x2)//2,(y1+y2)//2); break
+nodes=[dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n)) for n in re.findall(r"<node [^>]*>", sys.stdin.read())]
+# An exact match wins over a "starts with" match ("Cast" is a button, "Casting to ..." is a banner).
+pick=next((a for a in nodes if want in (a.get("text"), a.get("content-desc"))), None) or next((a for a in nodes if a.get("text","").startswith(want)), None)
+if pick:
+    x1,y1,x2,y2=map(int,re.findall(r"\d+",pick["bounds"])); print((x1+x2)//2,(y1+y2)//2)
 ' "$1")
-  [ -n "$xy" ] || { echo "tap: '$1' not found"; return 1; }
+  [ -n "$xy" ] || { echo "tap: '$1' not found; on screen: $(dump | grep -o '\(text\|content-desc\)="[^"]\+"' | head -40 | tr '\n' ' ')"; return 1; }
   adb shell input tap $xy; sleep 1.5
 }
+# Opens the player's Tools menu and picks an entry (audio, subtitles, speed, equalizer, video adjustments).
+tool() { tap "Tools" && tap "$1"; }
 play() { adb logcat -c; adb shell am start -W -a android.intent.action.VIEW -d "file:///sdcard/Movies/$1" -t "$2" -n $pkg/.MainActivity >/dev/null; }
 
 adb root >/dev/null; sleep 3; adb wait-for-device
@@ -56,6 +68,11 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 sleep 20
 if dump | grep -q "isn't responding"; then tap Wait; fi
 
+# The media scanner works in the background: wait until the three test videos are in the media database.
+for _ in $(seq 60); do
+  [ "$(adb shell content query --uri content://media/external/video/media --projection _display_name 2>/dev/null | grep -c plyra_)" -ge 3 ] && break
+  sleep 2
+done
 adb logcat -c
 adb shell am start -W -n $pkg/.HomeActivity >/dev/null; sleep 3; shot home
 xml=$(dump)
@@ -110,9 +127,9 @@ adb shell input tap 500 700; sleep 1; shot player-controls
 
 # Switch audio track and subtitle through the real menus. Paused controls stay on screen.
 key KEYCODE_MEDIA_PAUSE
-if tap "Audio track"; then shot audio-menu; tap "Track 2"; fi
+if tool "Audio track"; then shot audio-menu; tap "Track 2"; fi
 check audio-track-switch 10 'audio-selected id=([0-9]+) current=\1 '
-if tap "Subtitles"; then shot subtitle-menu; tap "Track 1"; fi
+if tool "Subtitles"; then shot subtitle-menu; tap "Track 1"; fi
 check embedded-subtitle-select 10 'subtitle-selected id=([0-9]+) current=\1 '
 
 before=$(lastt); tap "Seek forward"; adb logcat -c; key KEYCODE_MEDIA_PLAY
@@ -127,7 +144,141 @@ adb shell input swipe 810 1500 810 900 400; sleep 2; v1=$(volume); echo "volume:
 
 has 'content-desc="Lock controls"' || { adb shell input tap 540 700; sleep 1; }
 tap "Lock controls"; shot locked
-if ! has 'content-desc="Audio track"' && tap "Unlock controls" && has 'content-desc="Audio track"'; then result PASS lock-controls; else result FAIL lock-controls; fi
+if ! has 'content-desc="Play or pause"' && tap "Unlock controls" && has 'content-desc="Play or pause"'; then result PASS lock-controls; else result FAIL lock-controls; fi
+
+
+# Player tools: aspect ratio, rotation, equalizer, picture adjustments and DLNA casting.
+# Shows the controls if they are hidden (a tap in the middle of whatever the screen currently is).
+controls() {
+  has 'content-desc="Cast"' && return 0
+  local c; c=$(dump | python3 -c 'import re,sys; b=re.search(r"bounds=\"\[0,0\]\[(\d+),(\d+)\]\"",sys.stdin.read()); print(int(b[1])//2,int(b[2])//2)')
+  adb shell input tap $c; sleep 1
+}
+adb logcat -c
+controls
+# The control panel is compact: seek bar plus one row of buttons must stay under 120 dp.
+density=$(adb shell wm density | grep -o '[0-9]*$' | tail -1)
+dump | python3 -c '
+import re,sys
+d=int(sys.argv[1]); top=bot=None
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n)); b=list(map(int,re.findall(r"\d+",a.get("bounds","[0,0][0,0]"))))
+    if a.get("content-desc")=="Playback position": top=b[1]
+    if a.get("content-desc")=="Tools": bot=b[3]
+h=(bot-top)*160/d if top is not None and bot is not None else 999
+print("control panel height: %.0f dp" % h); sys.exit(0 if h<=120 else 1)' "$density" && result PASS player-panel-compact || result FAIL player-panel-compact
+if tap "Aspect ratio"; then shot aspect-menu; tap "16:9"; fi
+check aspect-ratio-change 10 'aspect-set 16:9'
+
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
+controls
+if tap "Rotate screen"; then shot rotation-menu; tap "Landscape"; fi
+check rotation-menu-choice 10 'orientation-set Landscape'
+sleep 3; shot rotation-landscape-forced
+python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size; sys.exit(0 if w>h else 1)' "$out/rotation-landscape-forced.png" \
+  && result PASS rotation-applied || result FAIL rotation-applied
+key KEYCODE_MEDIA_PAUSE
+controls
+if tap "Rotate screen"; then shot rotation-menu-landscape; tap "Automatic"; fi
+check rotation-automatic-choice 5 'orientation-set Automatic'
+sleep 2
+# "Automatic" follows the system rotation setting: choose portrait there and the player must follow.
+adb shell settings put system user_rotation 0
+sleep 3
+key KEYCODE_MEDIA_PAUSE
+shot rotation-back
+python3 -c 'import sys; from PIL import Image; w,h=Image.open(sys.argv[1]).size; sys.exit(0 if h>w else 1)' "$out/rotation-back.png" \
+  && result PASS rotation-back-to-system || result FAIL rotation-back-to-system
+
+key KEYCODE_MEDIA_PAUSE
+controls
+if tool "Equalizer"; then shot equalizer-menu; tap "Equalizer: Off"; fi
+check equalizer-on 10 'equalizer preset=[0-9]+ ok=true'
+tap "Classical"
+check equalizer-preset 10 'equalizer preset=1 ok=true'
+shot equalizer-classical
+
+# The colour of the picture itself: black and white must remove the colour, reset must bring it back.
+colourful() { python3 -c '
+import sys
+from PIL import Image
+im=Image.open(sys.argv[1]).convert("RGB"); w,h=im.size
+px=list(im.crop((0,int(h*0.3),w,int(h*0.7))).resize((100,100)).getdata())
+print(sum(1 for p in px if max(p)>150 and max(p)-min(p)>100), sum(1 for p in px if max(p)>90 and max(p)-min(p)<25))' "$out/$1.png"; }
+key KEYCODE_MEDIA_PLAY; sleep 2; shot adjust-before; before=$(colourful adjust-before)
+key KEYCODE_MEDIA_PAUSE
+controls
+if tool "Video adjustments"; then shot adjust-menu; tap "Black and white"; fi
+check adjust-applied 15 'adjust-applied active=true'
+waitlog 20 'state=playing t=[1-9][0-9]{3}'; sleep 3; shot adjust-bw; bw=$(colourful adjust-bw)
+key KEYCODE_MEDIA_PAUSE
+echo "colour px before: $before  black-and-white: $bw"
+read -r c0 g0 <<<"$before"; read -r c1 g1 <<<"$bw"
+if [ "${c0:-0}" -gt 1500 ] && [ "${c1:-9999}" -lt 150 ] && [ "${g1:-0}" -gt 1500 ]; then result PASS video-adjust-black-and-white; else result FAIL video-adjust-black-and-white; fi
+adb logcat -c
+controls
+if tool "Video adjustments"; then tap "Reset adjustments"; fi
+check adjust-reset 15 'adjust-applied active=false'
+waitlog 20 'state=playing t=[1-9][0-9]{3}'; sleep 3
+if video_visible adjust-reset; then result PASS video-adjust-reset; else result FAIL video-adjust-reset; fi
+key KEYCODE_MEDIA_PAUSE
+
+# DLNA: a mock UPnP renderer on the CI host records what Plyra sends to it.
+if [ -n "$dlnalog" ]; then
+  for ime in $(adb shell ime list -s | tr -d '\r'); do adb shell ime disable "$ime" >/dev/null 2>&1; done
+  adb logcat -c
+  controls
+  if tap "Cast"; then
+    shot cast-menu
+    has 'Add DLNA device by address' && result PASS cast-menu-lists-dlna-option || result FAIL cast-menu-lists-dlna-option
+    if tap "Add DLNA device"; then
+      tap "http://"
+      adb shell input keyevent KEYCODE_MOVE_END; adb shell input keyevent 67 67 67 67 67 67 67
+      adb shell input text "http://10.0.2.2:8200/desc.xml"; sleep 1; shot cast-address
+      tap "OK"
+    fi
+  fi
+  check dlna-start 30 'dlna-start ok'
+  sleep 2
+  grep -q "ACTION SetAVTransportURI URI http://" "$dlnalog" && grep -q "ACTION Play" "$dlnalog" && result PASS dlna-renderer-received-uri || result FAIL dlna-renderer-received-uri
+  shot dlna-casting
+
+  # The renderer fetches the video from Plyra's own HTTP server. Do exactly that from the emulator itself, with a Range request.
+  url=$(sed -n 's/.*SetAVTransportURI URI //p' "$dlnalog" | tail -1)
+  hostport=${url#http://}; hostport=${hostport%%/*}; path=${url#http://*/}
+  dlna_get() { # PATH [extra header line]
+    python3 -c 'import sys; sys.stdout.buffer.write(("GET /%s HTTP/1.1\r\nHost: %s\r\n%sConnection: close\r\n\r\n" % (sys.argv[1], sys.argv[2], sys.argv[3] + "\r\n" if sys.argv[3] else "")).encode())' "$1" "$hostport" "${2:-}" > "$out/req.txt"
+    adb push "$out/req.txt" /data/local/tmp/req.txt >/dev/null
+    adb exec-out "nc -w 5 ${hostport%:*} ${hostport#*:} < /data/local/tmp/req.txt" > "$out/resp.bin"
+  }
+  dlna_get "$path" 'Range: bytes=0-99'
+  head -c 100 "$fx/plyra_multi.mkv" > "$out/expect.bin"
+  python3 - "$out/resp.bin" "$out/expect.bin" <<'EOF' && result PASS dlna-http-range || result FAIL dlna-http-range
+import sys
+raw = open(sys.argv[1], "rb").read(); head, _, body = raw.partition(b"\r\n\r\n")
+print("range response:", head.split(b"\r\n")[0], len(body), "bytes")
+sys.exit(0 if b" 206 " in head.split(b"\r\n")[0] and body == open(sys.argv[2], "rb").read() else 1)
+EOF
+  dlna_get "0000000000000000/plyra_multi.mkv"
+  head -1 "$out/resp.bin" | grep -q " 404 " && result PASS dlna-server-needs-token || { result FAIL dlna-server-needs-token; head -c 200 "$out/resp.bin"; }
+
+  # Pause with the media key. While the device plays, the wave bar animates and uiautomator cannot dump.
+  key KEYCODE_MEDIA_PAUSE
+  grep -q "ACTION Pause" "$dlnalog" && result PASS dlna-pause || result FAIL dlna-pause
+  has "Casting to Plyra Test TV" && result PASS dlna-banner || result FAIL dlna-banner
+  seeks=$(grep -c "ACTION Seek" "$dlnalog")
+  key KEYCODE_MEDIA_FAST_FORWARD
+  [ "$(grep -c 'ACTION Seek' "$dlnalog")" -gt "$seeks" ] && result PASS dlna-seek || result FAIL dlna-seek
+  key KEYCODE_MEDIA_PLAY
+  [ "$(grep -c 'ACTION Play' "$dlnalog")" -ge 2 ] && result PASS dlna-resume || result FAIL dlna-resume
+  key KEYCODE_MEDIA_PAUSE
+  controls
+  for _ in 1 2 3; do controls; tap "Cast" && { shot cast-menu-casting; tap "This device" && break; }; done
+  sleep 3
+  grep -q "ACTION Stop" "$dlnalog" && result PASS dlna-stop || result FAIL dlna-stop
+  check dlna-back-to-local 20 'state=playing t=[0-9]+'
+  key KEYCODE_MEDIA_PAUSE
+fi
 
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1; sleep 3; shot player-landscape
@@ -210,7 +361,7 @@ for spec in "small 640x1280 320" "tablet 1600x2560 320"; do
   if grep -q 'content-desc="Open media"' <<<"$xml" && grep -q 'text="Folders"' <<<"$xml" && grep -q 'text="Settings"' <<<"$xml"; then result PASS "$label-home"; else result FAIL "$label-home"; fi
   play plyra_hevc.mp4 video/mp4; sleep 5; key KEYCODE_MEDIA_PAUSE; shot "$label-player"
   xml=$(dump); missing=
-  for d in "Back" "Lock controls" "More options" "Previous file" "Play or pause" "Next file" "Audio track" "Subtitles" "Playback speed" "Aspect ratio" "Rotate screen"; do
+  for d in "Back" "Lock controls" "More options" "Previous file" "Seek backward" "Play or pause" "Seek forward" "Next file" "Aspect ratio" "Rotate screen" "Cast" "Tools"; do
     grep -q "content-desc=\"$d\"" <<<"$xml" || missing="$missing [$d]"
   done
   if [ -z "$missing" ]; then result PASS "$label-player-controls"; else result FAIL "$label-player-controls"; echo "missing:$missing"; fi

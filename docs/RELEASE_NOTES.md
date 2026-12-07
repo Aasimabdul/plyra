@@ -1,4 +1,4 @@
-# Plyra 0.4.0 (preview)
+# Plyra 0.5.0 (preview)
 
 A media player built on libVLC. It is a **preview**: it has been tested on CI emulators, containers and runners, not
 yet on physical phones or PCs.
@@ -6,7 +6,23 @@ yet on physical phones or PCs.
 **Updating on Android:** this build is signed with a temporary debug key unless a permanent key was configured, so
 uninstall the previous version first.
 
-## New in 0.4.0
+## New in 0.5.0
+
+- **Compact player controls:** one translucent panel with the seek bar and a single row (previous, rotate, rewind,
+  play, forward, aspect ratio, next, tools), about half the old height. Audio track, subtitles, speed, equalizer and
+  video adjustments are in the new **Tools** button. Media fast-forward and rewind keys seek.
+- **Cast button** in the player's top bar, separate from the More menu. It lists Chromecast devices and **DLNA / UPnP
+  TVs and speakers** found on your network, and you can also add a DLNA device by its address. While casting, the
+  play, pause, seek and next controls control the TV. Local files are sent through a small web server inside Plyra that
+  runs only while casting, listens on the local network and uses a random address.
+- **Rotation menu:** Automatic (follow system), Landscape, Portrait, Reverse landscape, Reverse portrait. Remembered.
+- **Aspect ratio menu:** Fit, Crop to screen, Stretch, 16:9, 4:3, Original size.
+- **Equalizer:** on/off, presets and ten adjustable bands plus pre-amp.
+- **Video adjustments:** brightness, contrast, saturation and gamma, with Black and white and Vivid presets. Applying
+  restarts the picture at the same position and uses software decoding while an adjustment is active.
+- **More menu:** sleep timer (15 to 90 minutes), repeat (off, this file, playlist) and start from the beginning.
+
+## Also in the 0.4.0 preview
 
 - **Ten themes from MuPlayer:** Navy Blue (default), System Adaptive, Neon Blue, AMOLED Black, Pure White, Purple
   Galaxy, Emerald Forest, Sunset Amber, Crimson Red and Arctic Cyan. Choose in Settings → Theme.
@@ -27,11 +43,11 @@ uninstall the previous version first.
 
 | Platform | File | Notes |
 |---|---|---|
-| Android 6.0+ (most phones) | `plyra-0.4.0-android-arm64-v8a.apk` | Package `com.simbuild.plyra`, version 0.4.0 (code 4) |
-| Android 6.0+ (older 32-bit phones) | `plyra-0.4.0-android-armeabi-v7a.apk` | Same app, 32-bit |
-| Windows 10/11 x86_64 | `plyra-0.4.0-windows-x86_64.zip` | Unzip anywhere and run `plyra.exe`. Not code-signed, so SmartScreen may warn |
-| Linux x86_64 | `plyra-0.4.0-linux-x86_64.AppImage` | Bundles Qt and VLC. Needs glibc 2.39 or newer |
-| Debian/Ubuntu 24.04 x86_64 | `plyra-0.4.0-linux-amd64.deb` | Uses the system's Qt and VLC |
+| Android 6.0+ (most phones) | `plyra-0.5.0-android-arm64-v8a.apk` | Package `com.simbuild.plyra`, version 0.5.0 (code 5) |
+| Android 6.0+ (older 32-bit phones) | `plyra-0.5.0-android-armeabi-v7a.apk` | Same app, 32-bit |
+| Windows 10/11 x86_64 | `plyra-0.5.0-windows-x86_64.zip` | Unzip anywhere and run `plyra.exe`. Not code-signed, so SmartScreen may warn |
+| Linux x86_64 | `plyra-0.5.0-linux-x86_64.AppImage` | Bundles Qt and VLC. Needs glibc 2.39 or newer |
+| Debian/Ubuntu 24.04 x86_64 | `plyra-0.5.0-linux-amd64.deb` | Uses the system's Qt and VLC |
 
 Checksums are in `SHA256SUMS.txt`.
 
@@ -63,10 +79,10 @@ Checksums are in `SHA256SUMS.txt`.
   must uninstall the old version before installing a new one.
 - **Audible sound has not been verified on any platform**; the test machines have no real audio output.
 - Not tested at all: hardware decoding and 4K on real devices, headset and Bluetooth buttons, SMB, UPnP discovery,
-  Chromecast, OpenSubtitles download, external audio and subtitle loading on Android, delay adjustment, speed and
+  casting to a real Chromecast or TV, whether the equalizer is audible, sleep timer and repeat, OpenSubtitles download, external audio and subtitle loading on Android, delay adjustment, speed and
   aspect controls, subtitle styling, brightness and double-tap gestures, long playback sessions.
 - Codec support depends on libVLC and the device; not every 4K file will play smoothly.
-- DLNA media servers can be browsed, but sending playback to a DLNA TV is not supported (libVLC 3 limitation).
+- DLNA casting is Plyra's own implementation (libVLC 3 has none). It was tested against a software mock of a TV, not a real TV, so some TVs may reject some formats. Finding TVs automatically (SSDP) has not been tested; "Add DLNA device by address" is the tested path. Subtitles are not sent to the TV.
 - Matching subtitle files are not auto-detected for files opened from the Android library or file picker.
 - Desktop apps have no network browsing, casting, subtitle download or subtitle styling.
 - No macOS or iOS build.

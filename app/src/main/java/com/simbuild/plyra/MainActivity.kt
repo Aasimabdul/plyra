@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -18,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.GestureDetector
@@ -31,6 +33,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.simbuild.plyra.databinding.ActivityMainBinding
@@ -71,8 +74,62 @@ class MainActivity : AppCompatActivity() {
     private var focusRequest: AudioFocusRequest? = null
     private var discoverer: RendererDiscoverer? = null
     private var multicast: WifiManager.MulticastLock? = null
+    private var dlna: DlnaController? = null
+    private var dlnaName = ""
+    private var dlnaServer: LocalMediaServer? = null
+    private var dlnaPlaying = false
+    private var dlnaStarted = false
+    private var dlnaCommandAt = 0L
+    @Volatile private var castSearch = false
+    private var equalizer: MediaPlayer.Equalizer? = null
 
-    private val hideControls = Runnable { if (::player.isInitialized && player.isPlaying) showControls(false) }
+    private val hideControls = Runnable { if (::player.isInitialized && isPlayingNow()) showControls(false) }
+    private val sleepTimer = Runnable {
+        pauseNow()
+        showHint("Sleep timer: paused")
+        Log.i("Plyra", "sleep-timer fired")
+    }
+    private val dlnaTick = object : Runnable {
+        override fun run() {
+            val controller = dlna ?: return
+            val asked = dlnaCommandAt
+            worker.execute {
+                val info = runCatching { controller.position() }.getOrNull()
+                val state = runCatching { controller.state() }.getOrNull()
+                runOnUiThread {
+                    if (dlna !== controller || isFinishing || isDestroyed) return@runOnUiThread
+                    // A play or pause pressed while this poll was in flight is newer than what the device reported.
+                    if (asked != dlnaCommandAt) {
+                        handler.postDelayed(this, 1_000)
+                        return@runOnUiThread
+                    }
+                    info?.let { (position, duration) ->
+                        time = position
+                        if (duration > 0 && duration != length) {
+                            length = duration
+                            binding.duration.text = formatTime(duration)
+                        }
+                        if (!seeking) {
+                            binding.elapsed.text = formatTime(time)
+                            if (length > 0) binding.seekBar.progress = (time * 1000 / length).toInt()
+                        }
+                    }
+                    dlnaPlaying = state == "PLAYING" || state == "TRANSITIONING"
+                    showPlaying(dlnaPlaying)
+                    if (state == "PLAYING") dlnaStarted = true
+                    if (state == "STOPPED" && dlnaStarted) {
+                        if (length > 0 && time >= length - 5_000) playNextOrFinish()
+                        else {
+                            stopDlna(resumeLocal = true)
+                            showHint("Stopped on the device")
+                        }
+                        return@runOnUiThread
+                    }
+                    handler.postDelayed(this, 1_000)
+                }
+            }
+        }
+    }
     private val hideHint = Runnable { binding.hint.visibility = View.GONE }
 
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
@@ -103,6 +160,7 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         binding.controls.padForSystemBars()
         stylePlayer()
+        requestedOrientation = ORIENTATIONS[store.orientation.coerceIn(0, ORIENTATIONS.size - 1)].second
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         volumeControlStream = AudioManager.STREAM_MUSIC
 
@@ -153,7 +211,15 @@ class MainActivity : AppCompatActivity() {
         "--freetype-color=${store.subtitleColor}",
         "--freetype-background-opacity=${if (store.subtitleBackground) 160 else 0}",
         "--sub-margin=${store.subtitleMargin}"
-    )
+    ).apply {
+        if (store.adjustActive) {
+            add("--video-filter=adjust")
+            add(String.format(Locale.US, "--brightness=%.2f", store.adjBrightness))
+            add(String.format(Locale.US, "--contrast=%.2f", store.adjContrast))
+            add(String.format(Locale.US, "--saturation=%.2f", store.adjSaturation))
+            add(String.format(Locale.US, "--gamma=%.2f", store.adjGamma))
+        }
+    }
 
     // ---- Opening media -------------------------------------------------------------------------
 
@@ -176,6 +242,12 @@ class MainActivity : AppCompatActivity() {
 
         player.stop()
         closeDescriptor()
+        if (dlna != null) {
+            binding.buffering.visibility = View.GONE
+            dlnaLoad(target, start)
+            showControls(true)
+            return
+        }
         File(cacheDir, "external").deleteRecursively()
         val media = try {
             when (target.scheme) {
@@ -193,13 +265,39 @@ class MainActivity : AppCompatActivity() {
             showError("This file cannot be opened. It may have been moved or deleted, or Plyra no longer has permission to read it.")
             return
         }
-        media.setHWDecoderEnabled(store.hardwareDecoding, false)
+        media.setHWDecoderEnabled(store.hardwareDecoding && !store.adjustActive, false)
         if (start > 0) media.addOption(String.format(Locale.US, ":start-time=%.3f", start / 1000.0))
         player.media = media
         media.release()
         binding.buffering.visibility = View.VISIBLE
         play()
         showControls(true)
+    }
+
+    private fun isPlayingNow() = if (dlna != null) dlnaPlaying else player.isPlaying
+
+    private fun pauseNow() {
+        val controller = dlna
+        if (controller != null) {
+            dlnaCommandAt = SystemClock.elapsedRealtime()
+            dlnaPlaying = false
+            showPlaying(false)
+            worker.execute { runCatching { controller.pause() } }
+        } else player.pause()
+    }
+
+    private fun resumeNow() {
+        val controller = dlna
+        if (controller != null) {
+            dlnaCommandAt = SystemClock.elapsedRealtime()
+            dlnaPlaying = true
+            showPlaying(true)
+            worker.execute { runCatching { controller.play() } }
+        } else play()
+    }
+
+    private fun togglePlay() {
+        if (isPlayingNow()) pauseNow() else resumeNow()
     }
 
     private fun play() {
@@ -240,6 +338,7 @@ class MainActivity : AppCompatActivity() {
                     started = true
                     player.rate = store.speed
                     applyScale()
+                    applyEqualizer()
                     handler.postDelayed({ restoreTracks() }, 600)
                     handler.postDelayed({
                         if (!player.isReleased) {
@@ -280,10 +379,7 @@ class MainActivity : AppCompatActivity() {
                 if (time <= 0 && length <= 0) {
                     showError("This file could not be played. It may be damaged or use an unsupported format.")
                 } else {
-                    time = 0
-                    savePosition()
-                    val next = PlayQueue.move(1)
-                    if (next != null) handler.post { open(next, 0) } else handler.post { finish() }
+                    playNextOrFinish()
                 }
             }
             MediaPlayer.Event.EncounteredError -> {
@@ -294,6 +390,17 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    private fun playNextOrFinish() {
+        time = 0
+        savePosition()
+        val next = when (store.repeat) {
+            REPEAT_FILE -> uri
+            REPEAT_ALL -> PlayQueue.move(1) ?: PlayQueue.restart()
+            else -> PlayQueue.move(1)
+        }
+        if (next != null) handler.post { open(next, 0) } else handler.post { finish() }
     }
 
     /** One line per second, without file names or addresses, so playback can be checked from logcat. */
@@ -339,9 +446,7 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = false
         }
         binding.topBar.glass(30, 0.55f)
-        binding.seekPanel.glass(24, 0.55f)
-        binding.transport.glass(40, 0.6f)
-        binding.tools.glass(28, 0.55f)
+        binding.panel.glass(30, 0.6f)
         binding.hint.glass(22, 0.75f)
         binding.unlock.glass(28, 0.6f)
         binding.audioArt.glass(36, 0.6f)
@@ -355,25 +460,28 @@ class MainActivity : AppCompatActivity() {
     private fun bindControls() {
         binding.back.setOnClickListener { finish() }
         binding.play.setOnClickListener {
-            if (player.isPlaying) player.pause() else play()
+            togglePlay()
             scheduleHide()
         }
+        binding.cast.setOnClickListener { castMenu() }
         binding.rewind.setOnClickListener { seekBy(-store.seekSeconds * 1000L) }
         binding.forward.setOnClickListener { seekBy(store.seekSeconds * 1000L) }
         binding.previous.setOnClickListener { step(-1) }
         binding.next.setOnClickListener { step(1) }
-        binding.audio.setOnClickListener { audioMenu() }
-        binding.subtitles.setOnClickListener { subtitleMenu() }
-        binding.speed.setOnClickListener { speedMenu() }
+        binding.tools.setOnClickListener { toolsMenu() }
         binding.aspect.setOnClickListener {
-            store.scale = (store.scale + 1) % SCALES.size
-            applyScale()
-            showHint(SCALES[store.scale].second)
+            list("Aspect ratio", SCALES.map { it.second }, store.scale) {
+                store.scale = it
+                applyScale()
+                showHint(SCALES[it].second)
+            }
         }
         binding.rotate.setOnClickListener {
-            val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            list("Rotation", ORIENTATIONS.map { it.first }, store.orientation) {
+                store.orientation = it
+                requestedOrientation = ORIENTATIONS[it].second
+                Log.i("Plyra", "orientation-set ${ORIENTATIONS[it].first}")
+            }
         }
         binding.lock.setOnClickListener {
             locked = true
@@ -409,9 +517,11 @@ class MainActivity : AppCompatActivity() {
         if (!::player.isInitialized || event.repeatCount > 0) return super.onKeyDown(keyCode, event)
         when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_SPACE ->
-                if (player.isPlaying) player.pause() else play()
-            KeyEvent.KEYCODE_MEDIA_PLAY -> play()
-            KeyEvent.KEYCODE_MEDIA_PAUSE -> player.pause()
+                togglePlay()
+            KeyEvent.KEYCODE_MEDIA_PLAY -> resumeNow()
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> pauseNow()
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seekBy(store.seekSeconds * 1000L)
+            KeyEvent.KEYCODE_MEDIA_REWIND -> seekBy(-store.seekSeconds * 1000L)
             KeyEvent.KEYCODE_MEDIA_NEXT -> step(1)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> step(-1)
             else -> return super.onKeyDown(keyCode, event)
@@ -420,16 +530,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun seekTo(target: Long) {
-        if (!player.isSeekable) {
+        val controller = dlna
+        if (controller == null && !player.isSeekable) {
             showHint("This stream cannot seek")
             return
         }
         time = target.coerceIn(0, if (length > 0) length else Long.MAX_VALUE)
-        player.time = time
+        if (controller != null) {
+            val position = time
+            worker.execute { runCatching { controller.seek(position) } }
+        } else player.time = time
     }
 
     private fun seekBy(delta: Long) {
-        seekTo(player.time + delta)
+        seekTo((if (dlna != null) time else player.time) + delta)
         showHint((if (delta > 0) "+" else "−") + abs(delta / 1000) + " s")
     }
 
@@ -486,8 +600,7 @@ class MainActivity : AppCompatActivity() {
                 when {
                     e.x < width / 3f -> seekBy(-store.seekSeconds * 1000L)
                     e.x > width * 2 / 3f -> seekBy(store.seekSeconds * 1000L)
-                    player.isPlaying -> player.pause()
-                    else -> play()
+                    else -> togglePlay()
                 }
                 return true
             }
@@ -603,18 +716,75 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyScale() {
-        player.videoScale = SCALES[store.scale.coerceIn(0, SCALES.size - 1)].first
+        val choice = SCALES[store.scale.coerceIn(0, SCALES.size - 1)]
+        player.videoScale = choice.first
+        Log.i("Plyra", "aspect-set ${choice.second}")
+    }
+
+    private fun applyEqualizer() {
+        if (!::player.isInitialized || player.isReleased) return
+        if (!store.eqOn) {
+            player.setEqualizer(null)
+            equalizer = null
+            Log.i("Plyra", "equalizer off")
+            return
+        }
+        val bands = MediaPlayer.Equalizer.getBandCount()
+        val eq = if (store.eqPreset >= 0) MediaPlayer.Equalizer.createFromPreset(store.eqPreset)
+        else MediaPlayer.Equalizer.create().also { created ->
+            val values = store.eqValues()
+            created.setPreAmp(values.getOrElse(0) { 0f })
+            for (band in 0 until bands) created.setAmp(band, values.getOrElse(band + 1) { 0f })
+        }
+        val ok = player.setEqualizer(eq)
+        equalizer = eq // keep a reference: the native equalizer is freed with this object
+        Log.i("Plyra", "equalizer preset=${store.eqPreset} ok=$ok bands=$bands")
+    }
+
+    /** Audio, subtitles, speed and picture/sound tuning: one tap away, so the control panel stays low. */
+    private fun toolsMenu() {
+        handler.removeCallbacks(hideControls)
+        val labels = listOf("Audio track", "Subtitles", "Playback speed", "Equalizer", "Video adjustments")
+        val icons = listOf(R.drawable.ic_audio, R.drawable.ic_subtitle, R.drawable.ic_speed, R.drawable.ic_equalizer, R.drawable.ic_tune)
+        glassMenu("Tools", labels, icons = icons) {
+            when (it) {
+                0 -> audioMenu()
+                1 -> subtitleMenu()
+                2 -> speedMenu()
+                3 -> showEqualizer(store) { applyEqualizer() }
+                4 -> showAdjust(store) {
+                    stopDlna(resumeLocal = false)
+                    Log.i("Plyra", "adjust-applied active=${store.adjustActive}")
+                    recreate()
+                }
+            }
+        }
     }
 
     private fun moreMenu() {
-        val actions = mutableListOf("Start from the beginning", "Cast to a Chromecast…")
+        val repeatNames = listOf("Off", "This file", "Playlist")
+        val actions = mutableListOf("Start from the beginning", "Sleep timer…", "Repeat: ${repeatNames[store.repeat.coerceIn(0, 2)]}")
         if (canPip()) actions.add("Picture-in-picture")
         list("More", actions, -2) {
             when (it) {
                 0 -> seekTo(0)
-                1 -> castMenu()
-                2 -> enterPip()
+                1 -> sleepMenu()
+                2 -> {
+                    store.repeat = (store.repeat + 1) % 3
+                    showHint("Repeat: ${repeatNames[store.repeat]}")
+                }
+                3 -> enterPip()
             }
+        }
+    }
+
+    private fun sleepMenu() {
+        val minutes = listOf(0, 15, 30, 45, 60, 90)
+        list("Sleep timer", minutes.map { if (it == 0) "Off" else "Pause after $it minutes" }, -2) {
+            handler.removeCallbacks(sleepTimer)
+            if (minutes[it] > 0) handler.postDelayed(sleepTimer, minutes[it] * 60_000L)
+            showHint(if (minutes[it] == 0) "Sleep timer off" else "Pausing in ${minutes[it]} min")
+            Log.i("Plyra", "sleep-timer set=${minutes[it]}")
         }
     }
 
@@ -695,35 +865,139 @@ class MainActivity : AppCompatActivity() {
 
     // ---- Casting -------------------------------------------------------------------------------
 
-    /** Chromecast renderers found by libVLC. Nothing is listed unless it really answers on the network. */
+    /** Chromecast devices (found by libVLC) and DLNA renderers (found by Plyra). Nothing is listed unless it answers. */
     private fun castMenu() {
         stopDiscovery()
+        handler.removeCallbacks(hideControls)
         val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         multicast = wifi.createMulticastLock("plyra-cast").apply { setReferenceCounted(false); acquire() }
-        val description = RendererDiscoverer.list(libVLC)?.firstOrNull()
-        if (description == null) {
-            toast("This build of the engine has no cast discovery")
-            return
-        }
         val sheet = GlassSheet(
-            this, "Searching for Chromecast devices…",
-            items = listOf(SheetItem("This device") { castTo(null) }), buttons = listOf(SheetButton("Cancel"))
+            this, "Cast to…", "Looking for devices on this network…",
+            items = listOf(
+                SheetItem("This device", R.drawable.ic_play, checked = dlna == null) {
+                    if (dlna != null) stopDlna(resumeLocal = true) else castTo(null)
+                },
+                SheetItem("Add DLNA device by address…", R.drawable.ic_add) { addDlnaByAddress() }
+            ),
+            buttons = listOf(SheetButton("Cancel"))
         )
-        discoverer = RendererDiscoverer(libVLC, description.name).apply {
-            setEventListener { event ->
-                if (event.type == RendererDiscoverer.Event.ItemAdded) {
-                    val item = event.item
-                    sheet.add(SheetItem(item.displayName ?: item.name) { castTo(item) })
+        val description = RendererDiscoverer.list(libVLC)?.firstOrNull()
+        if (description != null) {
+            discoverer = RendererDiscoverer(libVLC, description.name).apply {
+                setEventListener { event ->
+                    if (event.type == RendererDiscoverer.Event.ItemAdded) {
+                        val item = event.item
+                        sheet.add(SheetItem((item.displayName ?: item.name) + " (Chromecast)", R.drawable.ic_cast) { castTo(item) })
+                    }
+                }
+                start()
+            }
+        }
+        castSearch = true
+        Thread({
+            Dlna.discover(20_000, { !castSearch }) { renderer ->
+                runOnUiThread {
+                    if (castSearch) sheet.add(SheetItem(renderer.name + " (DLNA)", R.drawable.ic_cast) { startDlna(renderer) })
                 }
             }
-            start()
-        }
+        }, "plyra-dlna-search").apply { isDaemon = true }.start()
         sheet.show().dialog.setOnDismissListener { handler.post { stopDiscovery() } }
+    }
+
+    private fun addDlnaByAddress() {
+        prompt("DLNA device address", "http://192.168.1.20:8200/rootDesc.xml", "http://") { address ->
+            showHint("Contacting the device…")
+            worker.execute {
+                val result = runCatching { Dlna.describe(address) ?: error("This is not a media renderer") }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    result.onSuccess { startDlna(it) }
+                    result.onFailure { toast(it.message ?: "Could not reach the device") }
+                }
+            }
+        }
+    }
+
+    // ---- DLNA ----------------------------------------------------------------------------------
+
+    private fun startDlna(renderer: DlnaRenderer) {
+        val current = uri ?: return
+        if (current.scheme !in listOf("content", "file", "http", "https", null)) {
+            toast("Only files on this device and http(s) streams can be sent to a DLNA device")
+            return
+        }
+        player.setRenderer(null)
+        dlna = DlnaController(renderer)
+        dlnaName = renderer.name
+        dlnaStarted = false
+        dlnaPlaying = false
+        updateCastUi()
+        showHint("Casting to ${renderer.name}")
+        open(current, time, name)
+    }
+
+    private fun dlnaLoad(target: Uri, start: Long) {
+        val controller = dlna ?: return
+        val title = name
+        worker.execute {
+            val result = runCatching {
+                val type = Dlna.mimeFor(applicationContext, target, title)
+                val url = if (target.scheme == "http" || target.scheme == "https") target.toString()
+                else (dlnaServer ?: LocalMediaServer(applicationContext).also { dlnaServer = it }).publish(target, type, title)
+                controller.setUri(url, title, type)
+                controller.play()
+                if (start > 2_000) {
+                    Thread.sleep(1_000)
+                    runCatching { controller.seek(start) }
+                }
+            }
+            runOnUiThread {
+                if (dlna !== controller || isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess {
+                    Log.i("Plyra", "dlna-start ok")
+                    dlnaPlaying = true
+                    showPlaying(true)
+                    handler.removeCallbacks(dlnaTick)
+                    handler.postDelayed(dlnaTick, 1_000)
+                }
+                result.onFailure {
+                    Log.i("Plyra", "dlna-error ${it.javaClass.simpleName}")
+                    toast(it.message ?: "Could not start playback on the device")
+                    stopDlna(resumeLocal = true)
+                }
+            }
+        }
+    }
+
+    private fun stopDlna(resumeLocal: Boolean) {
+        val controller = dlna ?: return
+        dlna = null
+        dlnaPlaying = false
+        handler.removeCallbacks(dlnaTick)
+        val server = dlnaServer
+        dlnaServer = null
+        worker.execute {
+            runCatching { controller.stop() }
+            server?.stop()
+        }
+        updateCastUi()
+        Log.i("Plyra", "dlna-stopped")
+        if (resumeLocal) uri?.let { open(it, time, name) }
+    }
+
+    private fun updateCastUi() {
+        val on = dlna != null
+        ImageViewCompat.setImageTintList(
+            binding.cast, ColorStateList.valueOf(themeColor(if (on) R.attr.plyraAccent else R.attr.plyraText))
+        )
+        binding.castBanner.visibility = if (on) View.VISIBLE else View.GONE
+        binding.castBanner.text = "Casting to $dlnaName\nThe controls here control that device."
     }
 
     private fun castTo(item: RendererItem?) {
         val current = uri ?: return
         val position = time
+        if (dlna != null) stopDlna(resumeLocal = false)
         player.stop()
         player.setRenderer(item)
         open(current, position, name)
@@ -731,6 +1005,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopDiscovery() {
+        castSearch = false
         discoverer?.setEventListener(null)
         discoverer?.stop()
         discoverer = null
@@ -793,6 +1068,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        stopDlna(resumeLocal = false)
         worker.shutdown()
         if (::player.isInitialized) {
             stopDiscovery()
@@ -816,6 +1092,15 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val SUBTITLE = 0 // IMedia.Slave.Type.Subtitle
         private const val AUDIO = 1 // IMedia.Slave.Type.Audio
+        private const val REPEAT_FILE = 1
+        private const val REPEAT_ALL = 2
+        private val ORIENTATIONS = listOf(
+            "Automatic (follow system)" to ActivityInfo.SCREEN_ORIENTATION_USER,
+            "Landscape" to ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            "Portrait" to ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            "Reverse landscape" to ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+            "Reverse portrait" to ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+        )
         private val SCALES = listOf(
             MediaPlayer.ScaleType.SURFACE_BEST_FIT to "Fit",
             MediaPlayer.ScaleType.SURFACE_FIT_SCREEN to "Crop to screen",
