@@ -894,10 +894,27 @@ class MainActivity : AppCompatActivity() {
             }
         }
         castSearch = true
+        val discoveredLocations = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         Thread({
             Dlna.discover(20_000, { !castSearch }) { renderer ->
-                runOnUiThread {
-                    if (castSearch) sheet.add(SheetItem(renderer.name + " (DLNA)", R.drawable.ic_cast) { startDlna(renderer) })
+                if (discoveredLocations.add(renderer.location)) {
+                    runOnUiThread {
+                        if (castSearch && !isFinishing && !isDestroyed) {
+                            sheet.add(SheetItem(renderer.name + " (DLNA)", R.drawable.ic_cast) {
+                                stopDiscovery()
+                                runCatching { startDlna(renderer) }
+                                    .onFailure { error ->
+                                        Log.w("Plyra", "dlna-select-failed ${error.javaClass.simpleName}", error)
+                                        toast(error.message ?: "Could not connect to ${renderer.name}")
+                                    }
+                            })
+                        }
+                    }
+                }
+            }
+            runOnUiThread {
+                if (castSearch && discoveredLocations.isEmpty() && !isFinishing && !isDestroyed) {
+                    sheet.setMessage("No DLNA devices found. Check that both devices are on the same Wi-Fi, or add a device by address.")
                 }
             }
         }, "plyra-dlna-search").apply { isDaemon = true }.start()
