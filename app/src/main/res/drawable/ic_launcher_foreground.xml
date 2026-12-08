@@ -1,5 +1,41 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#39D9FF" android:pathData="M42,35 L76,54 L42,73 Z"/>
-    <path android:fillColor="#3983FF" android:pathData="M32,35 h5 v38 h-5 Z"/>
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Soft glass-like frame inspired by the supplied Plyra icon concept. -->
+    <path
+        android:fillColor="#14283A"
+        android:strokeColor="#49677D"
+        android:strokeWidth="1.6"
+        android:pathData="M28,17 L80,17 Q91,17 91,28 L91,80 Q91,91 80,91 L28,91 Q17,91 17,80 L17,28 Q17,17 28,17 Z" />
+    <!-- Layered neon play mark. -->
+    <path
+        android:fillColor="#17384A"
+        android:strokeColor="#168AA5"
+        android:strokeWidth="5.5"
+        android:strokeLineJoin="round"
+        android:pathData="M39,32 Q35,30 35,38 L35,70 Q35,78 42,74 L72,57 Q78,53 72,49 Z" />
+    <path
+        android:fillColor="#102D3C"
+        android:strokeColor="#20E5F4"
+        android:strokeWidth="3.2"
+        android:strokeLineJoin="round"
+        android:pathData="M42,34 Q40,33 40,38 L40,69 Q40,73 44,71 L70,56 Q74,53 70,50 Z" />
+    <path
+        android:fillColor="#20CFE8"
+        android:pathData="M47,43 L64,53 L47,63 Z" />
+    <!-- Flowing cyan signal waves across the mark. -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#16C9E8"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M17,61 C29,51 37,52 47,60 S66,76 79,68 S88,61 91,59" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#347D96"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:pathData="M17,66 C31,57 39,59 49,66 S68,81 81,73 S88,67 91,65" />
 </vector>
