@@ -165,9 +165,9 @@ object Dlna {
                 while (System.currentTimeMillis() < end && !cancelled()) {
                     if (System.currentTimeMillis() - lastSent >= 2_500) {
                         SEARCH_TARGETS.forEach { target ->
-                            val request = ("M-SEARCH * HTTP/1.1\\r\\n" +
-                                "HOST: 239.255.255.250:1900\\r\\n" +
-                                "MAN: \\"ssdp:discover\\"\\r\\nMX: 2\\r\\nST: $target\\r\\n\\r\\n")
+                            val request = ("M-SEARCH * HTTP/1.1\r\n" +
+                                "HOST: 239.255.255.250:1900\r\n" +
+                                "MAN: \"ssdp:discover\"\r\nMX: 2\r\nST: $target\r\n\r\n")
                                 .toByteArray(Charsets.US_ASCII)
                             runCatching { socket.send(DatagramPacket(request, request.size, group, 1900)) }
                                 .onFailure { Log.i("Plyra", "dlna-search-send-failed target=$target ${it.javaClass.simpleName}") }
