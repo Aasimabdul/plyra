@@ -3,7 +3,7 @@
 ## Confirmed implementation direction
 - Improve Plyra's existing DLNA/UPnP discovery and retain its working playback/casting architecture.
 - Do not replace the casting stack or transplant Castora wholesale. Use Castora only as a reference for discovery behavior after checking compatibility.
-- Fix UI alignment and consistency, and improve the app icon based on the existing UI/asset baseline.
+- Fix UI alignment and consistency, and improve the app icon based on the recorded source baseline.
 - Preserve music playback, playlists, navigation, existing DLNA controller and local media server unless a verified bug requires a targeted change.
 
 ## Coordination rules
@@ -17,16 +17,16 @@
 - Do not create a release until the integrated build and regression checks pass.
 
 ## Proposed task owners
-- Perplexity: read-only audit of Plyra and Castora; report exact paths, caller flow, dependencies, build and license evidence.
-- Claude: UI alignment, layout, and navigation presentation files only, after the UI baseline is recorded.
+- Perplexity: read-only audit of Plyra and Castora; audit findings recorded below.
+- Claude: UI alignment, layout, and navigation presentation files only.
 - Gemini: app launcher icon assets only; do not modify layouts or casting code.
-- Casting implementation agent: targeted changes to existing Plyra discovery/UI connection flow only, after caller and protocol path are verified.
+- Casting implementation agent: targeted changes to existing Plyra discovery/UI connection flow only; do not replace the controller or media server.
 - DeepSeek: regression test plan and isolated test files; no edits to production files owned by other agents.
 - ChatGPT / repository maintainer: coordination, review, integration, and release verification.
 
 ## Status
 - [x] Integration branch created from `main`.
-- [ ] Perplexity audit complete — keep open until the manual URL prompt's exact caller/flow, UI and launcher asset baseline, and Castora build/licensing details are all recorded below.
+- [x] Read-only source audit complete: manual URL prompt caller, UI/layout and launcher source baseline, and Castora build/licensing details verified.
 - [ ] File ownership and task dependencies approved.
 - [ ] UI PR reviewed.
 - [ ] Icon/visual assets PR reviewed.
@@ -36,27 +36,28 @@
 - [ ] Final PR merged to `main`.
 - [ ] Release artifact and tag verified.
 
-## Preliminary repository evidence (not a completed audit)
-### Plyra
-- Android entry point: `app/src/main/java/com/simbuild/plyra/HomeActivity.kt`; player: `MainActivity.kt`.
-- Existing DLNA implementation: `app/src/main/java/com/simbuild/plyra/Dlna.kt` contains SSDP discovery (`Dlna.discover`), renderer description parsing, AVTransport controls, and the temporary local media server. Prefer extending this existing architecture.
-- Network browser activity: `app/src/main/java/com/simbuild/plyra/NetworkActivity.kt`; this handles network-share browsing, and must not be assumed to be the DLNA URL prompt caller.
-- Current launcher baseline: manifest uses `@mipmap/ic_launcher`; adaptive icon is `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` with navy background and `@drawable/ic_launcher_foreground`; foreground is `app/src/main/res/drawable/ic_launcher_foreground.xml` (cyan play triangle plus blue vertical bar). Confirm legacy density assets and screenshot/layout baseline before visual changes.
-- App build config: `app/build.gradle.kts`, application ID `com.simbuild.plyra`, min SDK 23, target SDK 35, JDK 17; dependency `org.videolan.android:libvlc-all:3.6.5`.
-- Manual renderer URL prompt caller is still **unverified**. Trace the cast button/action from the actual screen to its dialog/URL handling and discovery entry point before assigning implementation files.
+## Audit findings
+### Plyra: existing architecture and manual URL prompt
+- Casting UI/action is in `app/src/main/java/com/simbuild/plyra/MainActivity.kt`: `castMenu()` starts existing discovery and presents the device sheet; it already runs both libVLC renderer discovery and Plyra's own `Dlna.discover(...)`.
+- The manual prompt is `MainActivity.addDlnaByAddress()`, called by the `SheetItem("Add DLNA device by address…")` entry inside `castMenu()`. It prompts for a device-description URL, validates it through `Dlna.describe(address)`, then calls the existing `startDlna(renderer)`.
+- Existing discovery/controller/server are in `app/src/main/java/com/simbuild/plyra/Dlna.kt`: `Dlna.discover` sends SSDP M-SEARCH for MediaRenderer:1, `describe` reads AVTransport control URLs, `DlnaController` handles AVTransport SOAP actions, and `LocalMediaServer` serves local media to the renderer. Improve discovery in place; don't replace this stack.
+- `NetworkActivity.kt` is the network-share browser, not the manual DLNA prompt caller.
+- UI source baseline: `app/src/main/res/layout/activity_home.xml` is the library/home screen and bottom tab bar; `app/src/main/res/layout/activity_main.xml` is the playback screen and cast control/banner. Relevant behavior is in `HomeActivity.kt` and `MainActivity.kt`.
+- Launcher baseline: manifest uses `@mipmap/ic_launcher`; adaptive icon `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` uses a navy background and `@drawable/ic_launcher_foreground`; legacy fallback `app/src/main/res/mipmap-anydpi/ic_launcher.xml` is a navy oval with the same foreground. Foreground `app/src/main/res/drawable/ic_launcher_foreground.xml` is a cyan play triangle plus blue vertical bar. Colors are in `app/src/main/res/values/colors.xml`. Source baseline verified; no visual screenshot baseline was available from the repository audit.
+- Android build config: `app/build.gradle.kts`, application ID `com.simbuild.plyra`, min SDK 23, target SDK 35, Java 17, libVLC `org.videolan.android:libvlc-all:3.6.5`. This is source inspection, not a claim that a build was run.
 
-### Castora reference (inspect only; do not transplant wholesale)
-- Discovery reference: `app/src/main/java/com/simbuild/castora/DlnaDiscovery.kt`; it sends SSDP M-SEARCH for multiple targets on usable interfaces, holds a Wi-Fi multicast lock, parses renderer descriptions, and returns AVTransport devices.
-- Controller reference: `app/src/main/java/com/simbuild/castora/DlnaController.kt`; its service-type-aware SOAP commands are useful for comparison, but Plyra already has its own controller and media server.
-- Build evidence: `app/build.gradle.kts` uses Android Gradle Plugin 8.9.2 (root `build.gradle.kts`), Kotlin 2.2.20, compile/target SDK 35, min SDK 24, Java 17, Compose, Google Cast SDK 22.3.0, and NanoHTTPD 2.3.1. `.github/workflows/android.yml` sets up Gradle 8.11.1 and runs `gradle assembleDebug assembleRelease`. A Gradle wrapper file was not found at the expected path; verify whether the repo intentionally relies on CI-installed Gradle.
-- License evidence: Castora has an MIT `LICENSE`. Before copying code, retain attribution/license notices and check any dependencies relevant to the copied code. Plyra's own code is MIT, but its distributed libVLC/VLC components have separate LGPL/GPL obligations documented in `THIRD_PARTY_NOTICES.md`.
+### Castora reference: use selectively
+- Discovery: `app/src/main/java/com/simbuild/castora/DlnaDiscovery.kt` sends SSDP M-SEARCH for multiple targets on usable network interfaces, holds a Wi-Fi multicast lock, parses renderer descriptions, and filters for AVTransport devices.
+- Controller: `app/src/main/java/com/simbuild/castora/DlnaController.kt` uses the discovered service type for SOAP actions. Compare behavior, but retain Plyra's existing controller/media server unless a specific compatibility issue is demonstrated.
+- Build config: root `build.gradle.kts` specifies Android Gradle Plugin 8.9.2 and Kotlin 2.2.20; `app/build.gradle.kts` uses compile/target SDK 35, min SDK 24, Java 17, Compose, Google Cast SDK 22.3.0, and NanoHTTPD 2.3.1. `.github/workflows/android.yml` sets up Gradle 8.11.1 and runs `gradle assembleDebug assembleRelease`. A Gradle wrapper was not present in the inspected repository tree; CI installs Gradle directly.
+- License: Castora's `LICENSE` is MIT. Preserve copyright/license notices for any reused code and check dependency terms for any library reuse. Plyra's own source is MIT, while its distributed libVLC/VLC components have separate LGPL/GPL obligations documented in `THIRD_PARTY_NOTICES.md`.
+- No code has been copied from Castora and no builds or real-device tests are claimed by this source audit.
 
-## Audit completion gate
-Do not mark the audit complete until all are documented:
-1. Exact UI action and caller that currently opens/requests a manual renderer URL, including source path and function.
-2. UI baseline: relevant screen/layout files and launcher resources across adaptive and legacy density variants; capture current screenshots if available.
-3. Castora build path verified (wrapper availability, CI Gradle version, plugin/Kotlin versions, required dependencies) and licensing checked for any code intended to be reused.
-4. Recommended non-overlapping ownership boundaries and test plan.
+## Next implementation gates
+1. Assign non-overlapping ownership before coding: Claude owns layout/UI files; Gemini owns launcher resources; casting owner owns `MainActivity.kt` discovery integration and only the specifically agreed `Dlna.kt` changes; DeepSeek owns tests/test plan.
+2. Improve discovery coverage in the existing Plyra implementation (for example, additional SSDP targets and robust interface selection) while preserving the current manual-address fallback.
+3. Validate no regressions in local playback, playlists/navigation, device selection, casting state, and stop/resume behavior.
+4. Run the actual Android build and automated tests, then test discovery and playback against a real DLNA renderer before release.
 
 ## Audit report
-Paste the remaining verified caller-flow and UI-baseline findings here. Keep implementation targeted to Plyra's existing architecture.
+The source audit is complete for the requested verification gates. Visual screenshots, a local build, and real-device discovery/playback remain separate validation tasks and are not represented as completed.
