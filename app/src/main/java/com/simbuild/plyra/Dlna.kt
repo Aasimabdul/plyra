@@ -33,7 +33,13 @@ data class DlnaRenderer(val name: String, val controlUrl: String, val location: 
 
 object Dlna {
     const val AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:1"
-    private const val SEARCH_TARGET = "urn:schemas-upnp-org:device:MediaRenderer:1"
+    // Different renderers answer different standard UPnP search targets.
+    private val SEARCH_TARGETS = listOf(
+        "urn:schemas-upnp-org:device:MediaRenderer:1",
+        "urn:schemas-upnp-org:device:MediaRenderer:2",
+        "urn:schemas-upnp-org:service:AVTransport:1",
+        "upnp:rootdevice"
+    )
 
     class Response(val status: Int, val headers: Map<String, String>, val body: String)
 
@@ -151,26 +157,33 @@ object Dlna {
         val seen = HashSet<String>()
         try {
             MulticastSocket(null).use { socket ->
+                socket.bind(InetSocketAddress(0))
                 socket.soTimeout = 700
-                val request = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n" +
-                    "ST: $SEARCH_TARGET\r\n\r\n").toByteArray()
                 val group = InetAddress.getByName("239.255.255.250")
                 val end = System.currentTimeMillis() + durationMs
                 var lastSent = 0L
                 while (System.currentTimeMillis() < end && !cancelled()) {
-                    if (System.currentTimeMillis() - lastSent > 2_500) {
-                        socket.send(DatagramPacket(request, request.size, group, 1900))
+                    if (System.currentTimeMillis() - lastSent >= 2_500) {
+                        SEARCH_TARGETS.forEach { target ->
+                            val request = ("M-SEARCH * HTTP/1.1\\r\\n" +
+                                "HOST: 239.255.255.250:1900\\r\\n" +
+                                "MAN: \\"ssdp:discover\\"\\r\\nMX: 2\\r\\nST: $target\\r\\n\\r\\n")
+                                .toByteArray(Charsets.US_ASCII)
+                            runCatching { socket.send(DatagramPacket(request, request.size, group, 1900)) }
+                                .onFailure { Log.i("Plyra", "dlna-search-send-failed target=$target ${it.javaClass.simpleName}") }
+                        }
                         lastSent = System.currentTimeMillis()
                     }
-                    val buffer = ByteArray(2048)
+                    val buffer = ByteArray(4096)
                     val packet = DatagramPacket(buffer, buffer.size)
                     try {
                         socket.receive(packet)
                     } catch (_: java.net.SocketTimeoutException) {
                         continue
                     }
-                    val text = String(packet.data, 0, packet.length)
-                    val location = Regex("(?im)^location:\\s*(\\S+)").find(text)?.groupValues?.get(1) ?: continue
+                    val text = String(packet.data, 0, packet.length, Charsets.ISO_8859_1)
+                    val location = Regex("(?im)^location\\s*:\\s*(https?://[^\\s]+)").find(text)
+                        ?.groupValues?.get(1)?.trimEnd() ?: continue
                     if (!seen.add(location)) continue
                     try {
                         describe(location)?.let(onFound)
