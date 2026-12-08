@@ -1,4 +1,4 @@
-# Plyra 0.5.0 (preview)
+# Plyra 0.6.0 (preview)
 
 A media player built on libVLC. It is a **preview**: it has been tested on CI emulators, containers and runners, not
 yet on physical phones or PCs.
@@ -6,7 +6,19 @@ yet on physical phones or PCs.
 **Updating on Android:** this build is signed with a temporary debug key unless a permanent key was configured, so
 uninstall the previous version first.
 
-## New in 0.5.0
+## New in 0.6.0
+
+- **Casting works in the background**, as in VLC and PLAYit: leaving the player (Back or Home) while casting keeps the
+  cast going. A media notification with the cast icon, title, device name, pause/play and stop controls stays in the
+  notification shade and on the lock screen; tapping it returns to the player. Headset and lock-screen media keys
+  control the cast. Chromecast and DLNA both use it. Android asks once for the notification permission.
+- **Device volume:** the phone's volume keys change the volume of a DLNA TV that offers volume control.
+- **Cleaner layout:** the play button is exactly centred (three controls each side), Tools moved to the top bar next to
+  Cast, and the top bar and control panel share the same margins. Cast shows a "connected" icon while casting.
+- **Liquid glass only where it floats:** player controls, menus and the tab bar. Rows, tiles and the search field are
+  solid cards, and the Stack view draws each item as a pile of cards.
+
+## Also in the 0.5.0 preview
 
 - **Compact player controls:** one translucent panel with the seek bar and a single row (previous, rotate, rewind,
   play, forward, aspect ratio, next, tools), about half the old height. Audio track, subtitles, speed, equalizer and
@@ -43,11 +55,11 @@ uninstall the previous version first.
 
 | Platform | File | Notes |
 |---|---|---|
-| Android 6.0+ (most phones) | `plyra-0.5.0-android-arm64-v8a.apk` | Package `com.simbuild.plyra`, version 0.5.0 (code 5) |
-| Android 6.0+ (older 32-bit phones) | `plyra-0.5.0-android-armeabi-v7a.apk` | Same app, 32-bit |
-| Windows 10/11 x86_64 | `plyra-0.5.0-windows-x86_64.zip` | Unzip anywhere and run `plyra.exe`. Not code-signed, so SmartScreen may warn |
-| Linux x86_64 | `plyra-0.5.0-linux-x86_64.AppImage` | Bundles Qt and VLC. Needs glibc 2.39 or newer |
-| Debian/Ubuntu 24.04 x86_64 | `plyra-0.5.0-linux-amd64.deb` | Uses the system's Qt and VLC |
+| Android 6.0+ (most phones) | `plyra-0.6.0-android-arm64-v8a.apk` | Package `com.simbuild.plyra`, version 0.6.0 (code 6) |
+| Android 6.0+ (older 32-bit phones) | `plyra-0.6.0-android-armeabi-v7a.apk` | Same app, 32-bit |
+| Windows 10/11 x86_64 | `plyra-0.6.0-windows-x86_64.zip` | Unzip anywhere and run `plyra.exe`. Not code-signed, so SmartScreen may warn |
+| Linux x86_64 | `plyra-0.6.0-linux-x86_64.AppImage` | Bundles Qt and VLC. Needs glibc 2.39 or newer |
+| Debian/Ubuntu 24.04 x86_64 | `plyra-0.6.0-linux-amd64.deb` | Uses the system's Qt and VLC |
 
 Checksums are in `SHA256SUMS.txt`.
 
@@ -79,7 +91,7 @@ Checksums are in `SHA256SUMS.txt`.
   must uninstall the old version before installing a new one.
 - **Audible sound has not been verified on any platform**; the test machines have no real audio output.
 - Not tested at all: hardware decoding and 4K on real devices, headset and Bluetooth buttons, SMB, UPnP discovery,
-  casting to a real Chromecast or TV, whether the equalizer is audible, sleep timer and repeat, OpenSubtitles download, external audio and subtitle loading on Android, delay adjustment, speed and
+  casting to a real Chromecast or TV (including background casting and its notification on real phones), whether the equalizer is audible, sleep timer and repeat, OpenSubtitles download, external audio and subtitle loading on Android, delay adjustment, speed and
   aspect controls, subtitle styling, brightness and double-tap gestures, long playback sessions.
 - Codec support depends on libVLC and the device; not every 4K file will play smoothly.
 - DLNA casting is Plyra's own implementation (libVLC 3 has none). It was tested against a software mock of a TV, not a real TV, so some TVs may reject some formats. Finding TVs automatically (SSDP) has not been tested; "Add DLNA device by address" is the tested path. Subtitles are not sent to the TV.

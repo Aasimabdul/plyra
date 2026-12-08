@@ -56,7 +56,7 @@ play() { adb logcat -c; adb shell am start -W -a android.intent.action.VIEW -d "
 adb root >/dev/null; sleep 3; adb wait-for-device
 adb install -r "$apk" || { result FAIL install; exit 1; }
 result PASS install
-for p in READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do adb shell pm grant $pkg android.permission.$p; done
+for p in READ_MEDIA_VIDEO READ_MEDIA_AUDIO POST_NOTIFICATIONS; do adb shell pm grant $pkg android.permission.$p; done
 adb shell mkdir -p /sdcard/Movies
 for f in "$fx"/plyra_* "$fx"/external.srt; do adb push "$f" /sdcard/Movies/ >/dev/null; done
 adb shell 'for f in /sdcard/Movies/*; do am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$f >/dev/null; done'
@@ -156,6 +156,16 @@ controls() {
 }
 adb logcat -c
 controls
+# Alignment: the play button sits exactly in the middle of the screen width.
+dump | python3 -c '
+import re,sys
+xml=sys.stdin.read(); W=max(int(m) for m in re.findall(r"\[0,0\]\[(\d+),",xml)[:1])
+cx=None
+for n in re.findall(r"<node [^>]*>", xml):
+    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
+    if a.get("content-desc")=="Play or pause":
+        b=list(map(int,re.findall(r"\d+",a["bounds"]))); cx=(b[0]+b[2])/2
+print("play button centre %s of width %s" % (cx, W)); sys.exit(0 if cx is not None and abs(cx-W/2)<=4 else 1)' && result PASS player-play-centred || result FAIL player-play-centred
 # The control panel is compact: seek bar plus one row of buttons must stay under 120 dp.
 density=$(adb shell wm density | grep -o '[0-9]*$' | tail -1)
 dump | python3 -c '
@@ -164,7 +174,7 @@ d=int(sys.argv[1]); top=bot=None
 for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
     a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n)); b=list(map(int,re.findall(r"\d+",a.get("bounds","[0,0][0,0]"))))
     if a.get("content-desc")=="Playback position": top=b[1]
-    if a.get("content-desc")=="Tools": bot=b[3]
+    if a.get("content-desc")=="Aspect ratio": bot=b[3]
 h=(bot-top)*160/d if top is not None and bot is not None else 999
 print("control panel height: %.0f dp" % h); sys.exit(0 if h<=120 else 1)' "$density" && result PASS player-panel-compact || result FAIL player-panel-compact
 if tap "Aspect ratio"; then shot aspect-menu; tap "16:9"; fi
@@ -227,17 +237,20 @@ key KEYCODE_MEDIA_PAUSE
 if [ -n "$dlnalog" ]; then
   for ime in $(adb shell ime list -s | tr -d '\r'); do adb shell ime disable "$ime" >/dev/null 2>&1; done
   adb logcat -c
-  controls
-  if tap "Cast"; then
-    shot cast-menu
-    has 'Add DLNA device by address' && result PASS cast-menu-lists-dlna-option || result FAIL cast-menu-lists-dlna-option
-    if tap "Add DLNA device"; then
-      tap "http://"
-      adb shell input keyevent KEYCODE_MOVE_END; adb shell input keyevent 67 67 67 67 67 67 67
-      adb shell input text "http://10.0.2.2:8200/desc.xml"; sleep 1; shot cast-address
-      tap "OK"
+  cast_to_mock() {
+    controls
+    if tap "Cast"; then
+      shot cast-menu
+      has 'Add DLNA device by address' && result PASS cast-menu-lists-dlna-option || result FAIL cast-menu-lists-dlna-option
+      if tap "Add DLNA device"; then
+        tap "http://"
+        adb shell input keyevent KEYCODE_MOVE_END; adb shell input keyevent 67 67 67 67 67 67 67
+        adb shell input text "http://10.0.2.2:8200/desc.xml"; sleep 1; shot cast-address
+        tap "OK"
+      fi
     fi
-  fi
+  }
+  cast_to_mock
   check dlna-start 30 'dlna-start ok'
   sleep 2
   grep -q "ACTION SetAVTransportURI URI http://" "$dlnalog" && grep -q "ACTION Play" "$dlnalog" && result PASS dlna-renderer-received-uri || result FAIL dlna-renderer-received-uri
@@ -262,21 +275,63 @@ EOF
   dlna_get "0000000000000000/plyra_multi.mkv"
   head -1 "$out/resp.bin" | grep -q " 404 " && result PASS dlna-server-needs-token || { result FAIL dlna-server-needs-token; head -c 200 "$out/resp.bin"; }
 
+  # The cast notification: foreground service, cast icon, title, device name.
+  adb shell dumpsys notification --noredact | grep -q "Casting to Plyra Test TV" && result PASS cast-notification || result FAIL cast-notification
+  adb shell dumpsys activity services $pkg | grep -q "isForeground=true" && result PASS cast-foreground-service || result FAIL cast-foreground-service
+  # Background play: the app goes to the home screen and the TV keeps playing; media keys then reach the cast.
+  tv_state() { curl -s -X POST -H 'SOAPACTION: "urn:schemas-upnp-org:service:AVTransport:1#GetTransportInfo"' --data '' http://127.0.0.1:8200/ctl/AVTransport | grep -o 'CurrentTransportState>[A-Z_]*' | cut -d'>' -f2; }
+  stops=$(grep -c "ACTION Stop" "$dlnalog"); pauses=$(grep -c "ACTION Pause" "$dlnalog")
+  adb shell input keyevent KEYCODE_HOME; sleep 6
+  [ "$(tv_state)" = PLAYING ] && [ "$(grep -c 'ACTION Stop' "$dlnalog")" = "$stops" ] && [ "$(grep -c 'ACTION Pause' "$dlnalog")" = "$pauses" ] \
+    && result PASS cast-continues-in-background || result FAIL cast-continues-in-background
+  adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 3
+  [ "$(grep -c 'ACTION Pause' "$dlnalog")" -gt "$pauses" ] && result PASS cast-notification-pause || result FAIL cast-notification-pause
+  plays=$(grep -c "ACTION Play" "$dlnalog")
+  adb shell input keyevent KEYCODE_MEDIA_PLAY; sleep 3
+  [ "$(grep -c 'ACTION Play' "$dlnalog")" -gt "$plays" ] && result PASS cast-notification-play || result FAIL cast-notification-play
+  adb shell am start -W -a com.simbuild.plyra.SHOW_CAST -n $pkg/.MainActivity >/dev/null; sleep 2
+
   # Pause with the media key. While the device plays, the wave bar animates and uiautomator cannot dump.
+  pauses=$(grep -c "ACTION Pause" "$dlnalog")
   key KEYCODE_MEDIA_PAUSE
-  grep -q "ACTION Pause" "$dlnalog" && result PASS dlna-pause || result FAIL dlna-pause
+  [ "$(grep -c 'ACTION Pause' "$dlnalog")" -gt "$pauses" ] && result PASS dlna-pause || result FAIL dlna-pause
   has "Casting to Plyra Test TV" && result PASS dlna-banner || result FAIL dlna-banner
   seeks=$(grep -c "ACTION Seek" "$dlnalog")
   key KEYCODE_MEDIA_FAST_FORWARD
   [ "$(grep -c 'ACTION Seek' "$dlnalog")" -gt "$seeks" ] && result PASS dlna-seek || result FAIL dlna-seek
+  plays=$(grep -c "ACTION Play" "$dlnalog")
   key KEYCODE_MEDIA_PLAY
-  [ "$(grep -c 'ACTION Play' "$dlnalog")" -ge 2 ] && result PASS dlna-resume || result FAIL dlna-resume
+  [ "$(grep -c 'ACTION Play' "$dlnalog")" -gt "$plays" ] && result PASS dlna-resume || result FAIL dlna-resume
   key KEYCODE_MEDIA_PAUSE
+  # TV volume from the phone's volume keys (RenderingControl).
+  key KEYCODE_VOLUME_UP
+  grep -q "ACTION SetVolume VOLUME 35" "$dlnalog" && result PASS dlna-volume-keys || result FAIL dlna-volume-keys
+  # Back while casting keeps the cast going in the background, like VLC.
+  stops=$(grep -c "ACTION Stop" "$dlnalog")
+  key KEYCODE_BACK
+  check cast-back-keeps-casting 5 'cast-background'
+  [ "$(grep -c 'ACTION Stop' "$dlnalog")" = "$stops" ] && result PASS cast-back-no-stop || result FAIL cast-back-no-stop
+  adb shell dumpsys notification --noredact | grep -q "Casting to Plyra Test TV" && result PASS cast-notification-after-back || result FAIL cast-notification-after-back
+  adb shell am start -W -a com.simbuild.plyra.SHOW_CAST -n $pkg/.MainActivity >/dev/null; sleep 2
+  has "Casting to Plyra Test TV" && result PASS cast-notification-reopens-player || result FAIL cast-notification-reopens-player
   controls
   for _ in 1 2 3; do controls; tap "Cast" && { shot cast-menu-casting; tap "This device" && break; }; done
   sleep 3
   grep -q "ACTION Stop" "$dlnalog" && result PASS dlna-stop || result FAIL dlna-stop
   check dlna-back-to-local 20 'state=playing t=[0-9]+'
+  key KEYCODE_MEDIA_PAUSE
+
+  # Stop casting from the notification or lock screen while the player is hidden: the cast ends and the player closes.
+  adb logcat -c
+  cast_to_mock
+  check dlna-restart 30 'dlna-start ok'
+  adb shell input keyevent KEYCODE_HOME; sleep 3
+  stops=$(grep -c "ACTION Stop" "$dlnalog")
+  adb shell input keyevent KEYCODE_MEDIA_STOP; sleep 4
+  [ "$(grep -c 'ACTION Stop' "$dlnalog")" -gt "$stops" ] && result PASS cast-notification-stop || result FAIL cast-notification-stop
+  adb shell dumpsys notification --noredact | grep -q "Casting to Plyra Test TV" && result FAIL cast-notification-removed || result PASS cast-notification-removed
+  # The remaining tests need the player again.
+  play plyra_multi.mkv video/x-matroska; check player-after-cast 30 'state=playing t=[1-9][0-9]{3}'
   key KEYCODE_MEDIA_PAUSE
 fi
 
@@ -340,7 +395,7 @@ done
 [ $themes_ok = 1 ] && result PASS themes-selectable || result FAIL themes-selectable
 if [ "$(brightness theme-pure-white)" -gt 190 ] && [ "$(brightness theme-amoled-black)" -lt 40 ]; then result PASS theme-colours; else result FAIL theme-colours; fi
 tap "Liquid Glass"; sleep 2; shot glass-off
-has 'text="Off • translucent' && result PASS glass-toggle || result FAIL glass-toggle
+has 'text="Off • player controls' && result PASS glass-toggle || result FAIL glass-toggle
 tap "Liquid Glass"; sleep 2
 tap Theme; tap "Pure White"; sleep 2; tap Home; sleep 2; shot home-light
 tap Settings; tap Theme; tap "Purple Galaxy"; sleep 2; tap Home; sleep 2; shot home-purple

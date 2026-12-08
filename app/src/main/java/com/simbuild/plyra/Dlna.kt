@@ -29,10 +29,11 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** A UPnP/DLNA "MediaRenderer" (a smart TV, a speaker, another player) that can take over playback. */
-data class DlnaRenderer(val name: String, val controlUrl: String, val location: String)
+data class DlnaRenderer(val name: String, val controlUrl: String, val location: String, val volumeUrl: String? = null)
 
 object Dlna {
     const val AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:1"
+    const val RENDERING_CONTROL = "urn:schemas-upnp-org:service:RenderingControl:1"
     private const val SEARCH_TARGET = "urn:schemas-upnp-org:device:MediaRenderer:1"
 
     class Response(val status: Int, val headers: Map<String, String>, val body: String)
@@ -114,6 +115,7 @@ object Dlna {
         var name: String? = null
         var base: String? = null
         var control: String? = null
+        var volumeControl: String? = null
         var serviceType = ""
         var serviceControl = ""
         var tag = ""
@@ -133,6 +135,7 @@ object Dlna {
                 XmlPullParser.END_TAG -> {
                     if (parser.name == "service") {
                         if (serviceType.startsWith("urn:schemas-upnp-org:service:AVTransport") && control == null) control = serviceControl
+                        if (serviceType.startsWith("urn:schemas-upnp-org:service:RenderingControl") && volumeControl == null) volumeControl = serviceControl
                         serviceType = ""
                         serviceControl = ""
                     }
@@ -143,7 +146,8 @@ object Dlna {
         }
         val path = control ?: return null
         val absolute = URL(URL(base ?: location), path).toString()
-        return DlnaRenderer(name ?: URL(location).host, absolute, location)
+        val volume = volumeControl?.let { URL(URL(base ?: location), it).toString() }
+        return DlnaRenderer(name ?: URL(location).host, absolute, location, volume)
     }
 
     /** Searches the local network for renderers (SSDP). Blocks for [durationMs]; call from a background thread. */
@@ -194,13 +198,16 @@ object Dlna {
 
 /** Drives one renderer through UPnP AVTransport. */
 class DlnaController(val renderer: DlnaRenderer) {
-    private fun soap(action: String, arguments: String): Dlna.Response {
+    private fun soap(
+        action: String, arguments: String,
+        service: String = Dlna.AV_TRANSPORT, url: String = renderer.controlUrl
+    ): Dlna.Response {
         val body = "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" " +
-            "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:$action xmlns:u=\"${Dlna.AV_TRANSPORT}\">" +
+            "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:$action xmlns:u=\"$service\">" +
             "<InstanceID>0</InstanceID>$arguments</u:$action></s:Body></s:Envelope>"
         val response = Dlna.request(
-            "POST", renderer.controlUrl,
-            mapOf("Content-Type" to "text/xml; charset=\"utf-8\"", "SOAPACTION" to "\"${Dlna.AV_TRANSPORT}#$action\""), body
+            "POST", url,
+            mapOf("Content-Type" to "text/xml; charset=\"utf-8\"", "SOAPACTION" to "\"$service#$action\""), body
         )
         if (response.status !in 200..299) throw IOException("$action failed (HTTP ${response.status})")
         return response
@@ -224,6 +231,17 @@ class DlnaController(val renderer: DlnaRenderer) {
         val body = soap("GetPositionInfo", "").body
         val position = parseClock(tag(body, "RelTime")) ?: return null
         return position to (parseClock(tag(body, "TrackDuration")) ?: 0L)
+    }
+
+    /** The device's own volume (0-100), or null when it has no RenderingControl service. */
+    fun volume(): Int? {
+        val url = renderer.volumeUrl ?: return null
+        return tag(soap("GetVolume", "<Channel>Master</Channel>", Dlna.RENDERING_CONTROL, url).body, "CurrentVolume")?.toIntOrNull()
+    }
+
+    fun setVolume(percent: Int) {
+        val url = renderer.volumeUrl ?: return
+        soap("SetVolume", "<Channel>Master</Channel><DesiredVolume>${percent.coerceIn(0, 100)}</DesiredVolume>", Dlna.RENDERING_CONTROL, url)
     }
 
     /** PLAYING, PAUSED_PLAYBACK, STOPPED, TRANSITIONING, NO_MEDIA_PRESENT, or null. */

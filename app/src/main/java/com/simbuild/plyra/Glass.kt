@@ -117,3 +117,58 @@ fun View.glass(radiusDp: Int, opacity: Float = 0.65f) {
     outlineProvider = ViewOutlineProvider.BACKGROUND
     clipToOutline = true
 }
+
+/**
+ * Content surfaces (rows, cards, tiles) are solid tonal cards, not glass: glass is for things that float over other
+ * content (player controls, menus, the tab bar). With [stack] the card sits on two thinner layers, like a pile.
+ */
+class CardDrawable(context: Context, private val radiusDp: Int, private val stack: Boolean) : Drawable() {
+    private val density = context.resources.displayMetrics.density
+    private val surface = context.themeColor(R.attr.plyraSurface)
+    private val elevated = context.themeColor(R.attr.plyraElevated)
+    private val border = context.themeColor(R.attr.plyraBorder)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = density; color = border }
+    private val rect = RectF()
+
+    /** Space the pile needs below the card. */
+    val pile get() = if (stack) (STEP * 2 * density).toInt() else 0
+
+    override fun draw(canvas: Canvas) {
+        val radius = radiusDp * density
+        val b = bounds
+        if (stack) {
+            for (layer in 2 downTo 1) {
+                val inset = layer * 7 * density
+                rect.set(b.left + inset, b.top + layer * STEP * density, b.right - inset, b.bottom - (2 - layer) * STEP * density)
+                fill.color = if (layer == 2) alpha(elevated, 0.55f) else alpha(elevated, 0.85f)
+                canvas.drawRoundRect(rect, radius, radius, fill)
+                canvas.drawRoundRect(rect, radius, radius, line)
+            }
+        }
+        rect.set(b.left + density / 2, b.top + density / 2, b.right - density / 2, b.bottom - pile - density / 2)
+        fill.color = surface
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        canvas.drawRoundRect(rect, radius, radius, line)
+    }
+
+    override fun getOutline(outline: Outline) {
+        outline.setRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom - pile, radiusDp * density)
+    }
+
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+
+    private companion object { const val STEP = 4 }
+}
+
+fun View.card(radiusDp: Int, stack: Boolean = false) {
+    val drawable = CardDrawable(context, radiusDp, stack)
+    background = drawable
+    // Pile layers must stay outside the content, so the content never clips them.
+    setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom + drawable.pile)
+    clipToOutline = false
+}

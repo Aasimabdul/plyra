@@ -1,4 +1,4 @@
-# Plyra 0.5.0 feature status
+# Plyra 0.6.0 feature status
 
 **Tested** means an automated check or a reviewed screenshot confirmed it. Android tests ran an x86_64 build of the
 release configuration on an Android 14 emulator. The ARM APKs have not been installed on a device, and audible sound
@@ -43,6 +43,8 @@ has not been verified on any platform.
 | Rotation menu and aspect ratio menu | Implemented and tested |
 | Equalizer (presets and bands) | Applied to the engine and tested; audible effect not verified |
 | Video brightness/contrast/saturation/gamma | Implemented and tested (black and white and reset checked on screenshots; uses software decoding while active; the restart on Apply is visible) |
+| Casting in the background with a media notification, stop and pause from the notification and media keys | Tested against the mock DLNA renderer on the CI emulator; Chromecast background casting built the same way but not tested |
+| DLNA device volume from the volume keys | Implemented and tested against the mock; real TVs untested |
 | Sleep timer, repeat modes | Implemented but not runtime-tested |
 | Chromecast | Implemented but not runtime-tested: needs a real receiver |
 | Network credentials | Partially implemented: asked when needed, not saved, no server profiles |

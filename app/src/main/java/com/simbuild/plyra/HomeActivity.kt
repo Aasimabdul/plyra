@@ -334,7 +334,7 @@ class HomeActivity : AppCompatActivity() {
         return listOf(
             Row("Appearance", header = true),
             Row("Theme", Themes.current(this).name) { chooseTheme() },
-            Row("Liquid Glass", onOff(store.glass) + " • translucent cards, menus and tab bar") {
+            Row("Liquid Glass", onOff(store.glass) + " • player controls, menus and tab bar") {
                 store.glass = !store.glass
                 recreate()
             },
