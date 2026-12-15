@@ -956,7 +956,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         castSearch = true
-        val discoveredLocations = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val discoveredLocations = java.util.Collections.synchronizedSet(java.util.HashSet<String>())
         Thread({
             Dlna.discover(20_000, { !castSearch }) { renderer ->
                 if (discoveredLocations.add(renderer.location)) {
