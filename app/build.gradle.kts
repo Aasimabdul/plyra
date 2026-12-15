@@ -14,7 +14,6 @@ android {
     // Point AGP at an installed NDK (CI provides one) so native libraries get their debug symbols stripped.
     System.getenv("ANDROID_NDK_HOME")?.let { home ->
         ndkPath = home
-        // AGP only uses the NDK at ndkPath when ndkVersion matches it.
         file("$home/source.properties").takeIf { it.exists() }?.readLines()
             ?.firstOrNull { it.startsWith("Pkg.Revision") }
             ?.let { ndkVersion = it.substringAfter('=').trim() }
@@ -23,8 +22,8 @@ android {
         applicationId = "com.simbuild.plyra"
         minSdk = 23
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "1.0.1"
         resourceConfigurations += listOf("en")
     }
     buildFeatures { viewBinding = true }
@@ -53,10 +52,7 @@ android {
             isUniversalApk = false
         }
     }
-    packaging {
-        // Compress native libraries inside the APK (smaller download; Android extracts them at install).
-        jniLibs { useLegacyPackaging = true }
-    }
+    packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
