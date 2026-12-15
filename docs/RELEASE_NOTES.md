@@ -1,4 +1,22 @@
-# Plyra 0.6.0 (preview)
+# Plyra 1.0.1 (preview)
+
+## New in 1.0.1 — DLNA discovery reliability
+
+- Search multiple standard SSDP targets so more DLNA renderers can respond.
+- Bind the discovery socket explicitly and tolerate individual SSDP send failures.
+- Parse LOCATION headers more robustly and enlarge the response buffer.
+- Deduplicate discovered renderers, guard UI updates during Activity teardown, stop discovery when a renderer is selected, and show a clear message when no devices are found.
+- Preserve manual DLNA address entry and the existing playback/server architecture.
+
+## Validation and limitations
+
+- CI passed for Android release build/lint, Android emulator smoke test with a mock DLNA renderer, Linux package tests, Windows package tests, and test fixtures.
+- Real Chromecast/TV discovery and casting have **not** been tested on physical hardware. Treat this as a preview until tested on a real renderer.
+- Android builds use a debug signing key unless repository signing secrets are configured. Debug-signed builds generally cannot update an existing install signed with a different key; uninstall the old build first if Android rejects the update.
+
+---
+
+# Historical notes — Plyra 0.6.0 preview
 
 A media player built on libVLC. It is a **preview**: it has been tested on CI emulators, containers and runners, not
 yet on physical phones or PCs.
