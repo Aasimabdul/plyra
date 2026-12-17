@@ -22,7 +22,7 @@ def ssdp_responder():
         request = data.decode("iso-8859-1", "ignore")
         if not request.upper().startswith("M-SEARCH"):
             continue
-        st = re.search(r"(?im)^ST:\\s*(.+?)\\s*$", request)
+        st = re.search(r"(?im)^ST:\s*(.+?)\s*$", request)
         target = st.group(1) if st else "upnp:rootdevice"
         if target not in (
             "upnp:rootdevice",
@@ -32,13 +32,13 @@ def ssdp_responder():
         ):
             continue
         response = (
-            "HTTP/1.1 200 OK\\r\\n"
-            "CACHE-CONTROL: max-age=120\\r\\n"
-            "EXT:\\r\\n"
-            "LOCATION: http://10.0.2.2:%d/desc.xml\\r\\n"
-            "SERVER: Linux/6.0 UPnP/1.0 PlyraTest/1.0\\r\\n"
-            "ST: %s\\r\\n"
-            "USN: uuid:plyra-test-renderer::%s\\r\\n\\r\\n"
+            "HTTP/1.1 200 OK\r\n"
+            "CACHE-CONTROL: max-age=120\r\n"
+            "EXT:\r\n"
+            "LOCATION: http://10.0.2.2:%d/desc.xml\r\n"
+            "SERVER: Linux/6.0 UPnP/1.0 PlyraTest/1.0\r\n"
+            "ST: %s\r\n"
+            "USN: uuid:plyra-test-renderer::%s\r\n\r\n"
         ) % (port, target, target)
         sock.sendto(response.encode("ascii"), peer)
 
