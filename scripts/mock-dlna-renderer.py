@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A minimal UPnP MediaRenderer for CI. It serves a device description and records every AVTransport action it gets.
 Usage: mock-dlna-renderer.py PORT LOGFILE"""
-import re, sys, threading, time
+import re, socket, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port, logfile = int(sys.argv[1]), sys.argv[2]
@@ -10,6 +10,39 @@ RC = "urn:schemas-upnp-org:service:RenderingControl:1"
 state = {"transport": "STOPPED", "since": time.time(), "offset": 0, "volume": 30}
 lock = threading.Lock()
 open(logfile, "w").close()
+
+# Answer standard SSDP M-SEARCH requests so the Android emulator can discover
+# the renderer exactly as it would discover a TV on the local network.
+def ssdp_responder():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("0.0.0.0", 1900))
+    while True:
+        data, peer = sock.recvfrom(4096)
+        request = data.decode("iso-8859-1", "ignore")
+        if not request.upper().startswith("M-SEARCH"):
+            continue
+        st = re.search(r"(?im)^ST:\\s*(.+?)\\s*$", request)
+        target = st.group(1) if st else "upnp:rootdevice"
+        if target not in (
+            "upnp:rootdevice",
+            "urn:schemas-upnp-org:device:MediaRenderer:1",
+            "urn:schemas-upnp-org:device:MediaRenderer:2",
+            "urn:schemas-upnp-org:service:AVTransport:1",
+        ):
+            continue
+        response = (
+            "HTTP/1.1 200 OK\\r\\n"
+            "CACHE-CONTROL: max-age=120\\r\\n"
+            "EXT:\\r\\n"
+            "LOCATION: http://10.0.2.2:%d/desc.xml\\r\\n"
+            "SERVER: Linux/6.0 UPnP/1.0 PlyraTest/1.0\\r\\n"
+            "ST: %s\\r\\n"
+            "USN: uuid:plyra-test-renderer::%s\\r\\n\\r\\n"
+        ) % (port, target, target)
+        sock.sendto(response.encode("ascii"), peer)
+
+threading.Thread(target=ssdp_responder, daemon=True).start()
 
 DESCRIPTION = f"""<?xml version="1.0"?>
 <root xmlns="urn:schemas-upnp-org:device-1-0"><specVersion><major>1</major><minor>0</minor></specVersion>
