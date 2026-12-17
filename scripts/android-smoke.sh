@@ -241,13 +241,14 @@ if [ -n "$dlnalog" ]; then
     controls
     if tap "Cast"; then
       shot cast-menu
-      has 'Add DLNA device by address' && result PASS cast-menu-lists-dlna-option || result FAIL cast-menu-lists-dlna-option
-      if tap "Add DLNA device"; then
-        tap "http://"
-        adb shell input keyevent KEYCODE_MOVE_END; adb shell input keyevent 67 67 67 67 67 67 67
-        adb shell input text "http://10.0.2.2:8200/desc.xml"; sleep 1; shot cast-address
-        tap "OK"
-      fi
+      # The mock renderer advertises itself through SSDP; no manual URL/address input.
+      found=0
+      for _ in $(seq 1 25); do
+        if dump | grep -q 'Plyra Test TV (DLNA)'; then found=1; break; fi
+        sleep 1
+      done
+      [ "$found" = 1 ] && result PASS cast-menu-lists-dlna-option || result FAIL cast-menu-lists-dlna-option
+      if [ "$found" = 1 ]; then tap "Plyra Test TV (DLNA)"; fi
     fi
   }
   cast_to_mock
