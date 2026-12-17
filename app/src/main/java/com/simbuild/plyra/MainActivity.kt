@@ -939,7 +939,6 @@ class MainActivity : AppCompatActivity() {
                 SheetItem("This device", R.drawable.ic_play, checked = !isCasting()) {
                     if (dlna != null) stopDlna(resumeLocal = true) else castTo(null)
                 },
-                SheetItem("Add DLNA device by address…", R.drawable.ic_add) { addDlnaByAddress() }
             ),
             buttons = listOf(SheetButton("Cancel"))
         )
@@ -976,7 +975,7 @@ class MainActivity : AppCompatActivity() {
             }
             runOnUiThread {
                 if (castSearch && discoveredLocations.isEmpty() && !isFinishing && !isDestroyed) {
-                    sheet.setMessage("No DLNA devices found. Check that both devices are on the same Wi-Fi, or add a device by address.")
+                    sheet.setMessage("No cast devices found. Connect your phone and TV to the same Wi-Fi, then try again.")
                 }
             }
         }, "plyra-dlna-search").apply { isDaemon = true }.start()
