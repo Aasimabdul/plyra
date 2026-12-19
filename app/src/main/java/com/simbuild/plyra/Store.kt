@@ -40,6 +40,36 @@ class Store(context: Context) {
 
     fun clearHistory() = write(emptyList())
 
+    /** Saved locally on this device; no account or cloud sync required. */
+    fun bookmarks(): List<Pair<String, String>> = try {
+        val array = JSONArray(prefs.getString("web_bookmarks", "[]"))
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            item.getString("url") to item.getString("title")
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun isBookmarked(url: String): Boolean = bookmarks().any { it.first == url }
+
+    fun saveBookmark(url: String, title: String) {
+        val updated = listOf(url to title) + bookmarks().filterNot { it.first == url }
+        val array = JSONArray()
+        updated.take(100).forEach { (savedUrl, savedTitle) ->
+            array.put(JSONObject().put("url", savedUrl).put("title", savedTitle))
+        }
+        prefs.edit().putString("web_bookmarks", array.toString()).apply()
+    }
+
+    fun removeBookmark(url: String) {
+        val array = JSONArray()
+        bookmarks().filterNot { it.first == url }.forEach { (savedUrl, savedTitle) ->
+            array.put(JSONObject().put("url", savedUrl).put("title", savedTitle))
+        }
+        prefs.edit().putString("web_bookmarks", array.toString()).apply()
+    }
+
     private fun write(entries: List<HistoryEntry>) {
         val array = JSONArray()
         entries.take(30).forEach {
