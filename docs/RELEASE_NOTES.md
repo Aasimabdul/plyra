@@ -1,14 +1,14 @@
-# Plyra 1.0.1
+# Plyra 1.0.2
 
-## Changes in 1.0.1
-- Improved DLNA/UPnP renderer discovery by searching multiple standard SSDP targets.
-- More robust SSDP LOCATION parsing and duplicate-renderer filtering.
-- Safer cast-sheet updates and discovery shutdown after renderer selection.
-- Clear feedback when no DLNA renderer is discovered; manual-address fallback remains available.
+## Changes in 1.0.2
+- Refreshed browser toolbar and address/search field with navigation, reload and progress feedback.
+- Added locally stored bookmarks with add/remove and bookmark management.
+- Corrected browser screen spacing around system-bar insets.
+- Includes the 1.0.1 DLNA/UPnP discovery improvements already present on main.
 
 ## Validation
-- GitHub Actions CI passed for the DLNA discovery change: Android build/lint, Android emulator smoke test, Linux packaging, Windows packaging and test fixtures.
-- Physical TV/renderer testing is still pending. Automatic discovery and casting should be tested on a real network before treating this release as fully verified.
+- GitHub Actions CI is the release gate for Android builds, Android emulator smoke test, Linux packaging and Windows packaging.
+- Physical phone layout and real TV/renderer casting still require on-device/network testing.
 - Android builds use a temporary debug signing key unless repository signing secrets are configured. Such APKs cannot update an installation signed with a different key.
 
 ---
