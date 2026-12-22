@@ -42,6 +42,14 @@ import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.RendererDiscoverer
 import org.videolan.libvlc.RendererItem
+import com.google.android.gms.cast.MediaInfo
+import com.google.android.gms.cast.MediaMetadata
+import com.google.android.gms.cast.MediaStatus
+import com.google.android.gms.cast.framework.CastButtonFactory
+import com.google.android.gms.cast.framework.CastContext
+import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.SessionManagerListener
+import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import java.io.File
 import java.net.URLEncoder
 import java.util.Locale
@@ -82,6 +90,11 @@ class MainActivity : AppCompatActivity() {
     private var dlnaCommandAt = 0L
     private var chromecast: RendererItem? = null
     private var chromecastName = ""
+    private var castContext: CastContext? = null
+    private var castSession: CastSession? = null
+    private var castSessionListener: SessionManagerListener<CastSession>? = null
+    private var castServer: LocalMediaServer? = null
+    private var castRemoteCallback: RemoteMediaClient.Callback? = null
     @Volatile private var castSearch = false
     private var equalizer: MediaPlayer.Equalizer? = null
 
@@ -178,6 +191,7 @@ class MainActivity : AppCompatActivity() {
         VlcDialogs.attach(this, libVLC)
         player.setEventListener { event -> onPlayerEvent(event) }
         bindControls()
+        setupGoogleCast()
         bindGestures()
         ContextCompat.registerReceiver(
             this, noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED
@@ -276,7 +290,7 @@ class MainActivity : AppCompatActivity() {
         showControls(true)
     }
 
-    private fun isPlayingNow() = if (dlna != null) dlnaPlaying else player.isPlaying
+    private fun isPlayingNow() = if (dlna != null) dlnaPlaying else if (castSession?.isConnected == true) castSession?.remoteMediaClient?.isPlaying == true else player.isPlaying
 
     private fun pauseNow() {
         val controller = dlna
@@ -285,7 +299,7 @@ class MainActivity : AppCompatActivity() {
             dlnaPlaying = false
             showPlaying(false)
             worker.execute { runCatching { controller.pause() } }
-        } else player.pause()
+        } else if (castSession?.isConnected == true) castSession?.remoteMediaClient?.pause() else player.pause()
     }
 
     private fun resumeNow() {
@@ -295,7 +309,7 @@ class MainActivity : AppCompatActivity() {
             dlnaPlaying = true
             showPlaying(true)
             worker.execute { runCatching { controller.play() } }
-        } else play()
+        } else if (castSession?.isConnected == true) castSession?.remoteMediaClient?.play() else play()
     }
 
     private fun togglePlay() {
@@ -460,7 +474,7 @@ class MainActivity : AppCompatActivity() {
         if (isCasting()) publishCast(playing)
     }
 
-    private fun isCasting() = dlna != null || chromecast != null
+    private fun isCasting() = dlna != null || chromecast != null || castSession?.isConnected == true
 
     /** Leaving the player while casting keeps the cast going in the background, as in VLC: the notification stays. */
     private fun leave() {
@@ -513,7 +527,7 @@ class MainActivity : AppCompatActivity() {
             togglePlay()
             scheduleHide()
         }
-        binding.cast.setOnClickListener { castMenu() }
+        binding.cast.setOnLongClickListener { castMenu(); true }
         binding.rewind.setOnClickListener { seekBy(-store.seekSeconds * 1000L) }
         binding.forward.setOnClickListener { seekBy(store.seekSeconds * 1000L) }
         binding.previous.setOnClickListener { step(-1) }
@@ -592,7 +606,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun seekTo(target: Long) {
         val controller = dlna
-        if (controller == null && !player.isSeekable) {
+        val googleCast = castSession?.takeIf { it.isConnected }?.remoteMediaClient
+        if (controller == null && googleCast == null && !player.isSeekable) {
             showHint("This stream cannot seek")
             return
         }
@@ -600,7 +615,7 @@ class MainActivity : AppCompatActivity() {
         if (controller != null) {
             val position = time
             worker.execute { runCatching { controller.seek(position) } }
-        } else player.time = time
+        } else if (googleCast != null) googleCast.seek(time) else player.time = time
         if (isCasting()) publishCast()
     }
 
@@ -925,6 +940,80 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Initialise the official Google Cast SDK and native device picker. */
+    private fun setupGoogleCast() {
+        val context = runCatching { CastContext.getSharedInstance(this) }.getOrElse { Log.w("Plyra", "google-cast-init-failed", it); return }
+        castContext = context
+        CastButtonFactory.setUpMediaRouteButton(applicationContext, binding.cast)
+        val listener = object : SessionManagerListener<CastSession> {
+            override fun onSessionStarting(session: CastSession) = Unit
+            override fun onSessionStarted(session: CastSession, sessionId: String) { castSession = session; chromecastName = session.castDevice?.friendlyName.orEmpty(); updateCastUi(); castCurrentMedia() }
+            override fun onSessionStartFailed(session: CastSession, error: Int) { toast("Could not connect to Chromecast") }
+            override fun onSessionEnding(session: CastSession) = Unit
+            override fun onSessionEnded(session: CastSession, error: Int) { clearGoogleCastSession(session) }
+            override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
+            override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) { castSession = session; chromecastName = session.castDevice?.friendlyName.orEmpty(); updateCastUi(); if (session.remoteMediaClient?.mediaStatus == null) castCurrentMedia() }
+            override fun onSessionResumeFailed(session: CastSession, error: Int) { toast("Could not resume Chromecast session") }
+            override fun onSessionSuspended(session: CastSession, reason: Int) = Unit
+        }
+        castSessionListener = listener
+        context.sessionManager.addSessionManagerListener(listener, CastSession::class.java)
+        context.sessionManager.currentCastSession?.let { castSession = it; chromecastName = it.castDevice?.friendlyName.orEmpty(); updateCastUi() }
+    }
+
+    /** Send actual media to the Cast receiver rather than displaying a web page or bare link. */
+    private fun castCurrentMedia() {
+        val session = castSession?.takeIf { it.isConnected } ?: return
+        val target = uri ?: return
+        val title = name
+        val startPosition = time
+        worker.execute {
+            val result = runCatching {
+                val contentType = Dlna.mimeFor(applicationContext, target, title)
+                val mediaUrl = if (target.scheme == "http" || target.scheme == "https") target.toString() else (castServer ?: LocalMediaServer(applicationContext).also { castServer = it }).publish(target, contentType, title)
+                val kind = if (contentType.startsWith("audio/")) MediaMetadata.MEDIA_TYPE_MUSIC_TRACK else MediaMetadata.MEDIA_TYPE_MOVIE
+                val metadata = MediaMetadata(kind).apply { putString(MediaMetadata.KEY_TITLE, title) }
+                MediaInfo.Builder(mediaUrl).setStreamType(MediaInfo.STREAM_TYPE_BUFFERED).setContentType(contentType).setMetadata(metadata).build()
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || castSession !== session) return@runOnUiThread
+                result.onFailure { Log.w("Plyra", "google-cast-media-url-failed", it); toast(it.message ?: "Could not prepare media for Chromecast") }
+                result.onSuccess { info ->
+                    player.pause()
+                    val remote = session.remoteMediaClient
+                    if (remote == null) { toast("Chromecast media session is unavailable"); return@onSuccess }
+                    castRemoteCallback?.let { remote.unregisterCallback(it) }
+                    val callback = object : RemoteMediaClient.Callback() {
+                        override fun onStatusUpdated() {
+                            val status = remote.mediaStatus ?: return
+                            time = remote.approximateStreamPosition.coerceAtLeast(0L)
+                            length = status.mediaInfo?.streamDuration?.coerceAtLeast(0L) ?: length
+                            if (!seeking) { binding.elapsed.text = formatTime(time); if (length > 0) binding.seekBar.progress = (time * 1000 / length).toInt().coerceIn(0, 1000) }
+                            binding.duration.text = formatTime(length)
+                            showPlaying(status.playerState == MediaStatus.PLAYER_STATE_PLAYING)
+                        }
+                    }
+                    castRemoteCallback = callback
+                    remote.registerCallback(callback)
+                    remote.load(info, com.google.android.gms.cast.MediaLoadOptions.Builder().setAutoplay(true).setCurrentTime(startPosition).build())
+                    updateCastUi()
+                    askForNotifications()
+                    showHint("Casting to " + (session.castDevice?.friendlyName ?: "Chromecast"))
+                }
+            }
+        }
+    }
+
+    private fun clearGoogleCastSession(session: CastSession) {
+        session.remoteMediaClient?.let { remote -> castRemoteCallback?.let { remote.unregisterCallback(it) } }
+        castRemoteCallback = null
+        if (castSession === session) castSession = null
+        chromecastName = ""
+        castServer?.stop()
+        castServer = null
+        updateCastUi()
+        if (dlna == null) CastBridge.end(this)
+    }
     // ---- Casting -------------------------------------------------------------------------------
 
     /** Chromecast devices (found by libVLC) and DLNA renderers (found by Plyra). Nothing is listed unless it answers. */
@@ -943,18 +1032,6 @@ class MainActivity : AppCompatActivity() {
             ),
             buttons = listOf(SheetButton("Cancel"))
         )
-        val description = RendererDiscoverer.list(libVLC)?.firstOrNull()
-        if (description != null) {
-            discoverer = RendererDiscoverer(libVLC, description.name).apply {
-                setEventListener { event ->
-                    if (event.type == RendererDiscoverer.Event.ItemAdded) {
-                        val item = event.item
-                        sheet.add(SheetItem((item.displayName ?: item.name) + " (Chromecast)", R.drawable.ic_cast) { castTo(item) })
-                    }
-                }
-                start()
-            }
-        }
         castSearch = true
         val discoveredLocations = java.util.Collections.synchronizedSet(java.util.HashSet<String>())
         Thread({
@@ -1069,10 +1146,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateCastUi() {
         val on = isCasting()
-        ImageViewCompat.setImageTintList(
-            binding.cast, ColorStateList.valueOf(themeColor(if (on) R.attr.plyraAccent else R.attr.plyraText))
-        )
-        binding.cast.setImageResource(if (on) R.drawable.ic_cast_connected else R.drawable.ic_cast)
+        if (castSession?.isConnected == true) chromecastName = castSession?.castDevice?.friendlyName.orEmpty()
         binding.castBanner.visibility = if (on) View.VISIBLE else View.GONE
         binding.castBanner.text = "Casting to ${if (dlna != null) dlnaName else chromecastName}\nThe controls here control that device."
     }
@@ -1160,6 +1234,9 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         stopDlna(resumeLocal = false)
+        castSessionListener?.let { castContext?.sessionManager?.removeSessionManagerListener(it, CastSession::class.java) }
+        castSession?.remoteMediaClient?.let { remote -> castRemoteCallback?.let { remote.unregisterCallback(it) } }
+        castServer?.stop()
         CastBridge.end(this)
         worker.shutdown()
         if (::player.isInitialized) {
