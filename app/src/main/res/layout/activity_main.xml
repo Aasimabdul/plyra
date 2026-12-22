@@ -89,7 +89,13 @@
                 android:textColor="?attr/plyraText"
                 android:textSize="15sp"
                 android:textStyle="bold"/>
-            <ImageButton android:id="@+id/cast" style="@style/Plyra.IconButton" android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/ic_cast" android:contentDescription="Cast"/>
+            <androidx.mediarouter.app.MediaRouteButton
+                android:id="@+id/cast"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Cast to Chromecast"
+                android:padding="9dp" />
             <ImageButton android:id="@+id/tools" style="@style/Plyra.IconButton" android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/ic_tune" android:contentDescription="Tools"/>
             <ImageButton android:id="@+id/lock" style="@style/Plyra.IconButton" android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/ic_lock" android:contentDescription="Lock controls"/>
             <ImageButton android:id="@+id/more" style="@style/Plyra.IconButton" android:layout_width="42dp" android:layout_height="42dp" android:src="@drawable/ic_more" android:contentDescription="More options"/>
