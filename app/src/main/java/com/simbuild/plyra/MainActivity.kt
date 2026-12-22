@@ -1005,7 +1005,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     castRemoteCallback = callback
                     remote.registerCallback(callback)
-                    remote.load(info, com.google.android.gms.cast.MediaLoadOptions.Builder().setAutoplay(true).setCurrentTime(startPosition).build())
+                    remote.load(info, com.google.android.gms.cast.MediaLoadOptions.Builder().setAutoplay(true).setPlayPosition(startPosition).build())
                     updateCastUi()
                     askForNotifications()
                     showHint("Casting to " + (session.castDevice?.friendlyName ?: "Chromecast"))
