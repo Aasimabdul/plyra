@@ -505,6 +505,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopCasting() {
         if (dlna != null) stopDlna(resumeLocal = false)
+        castSession?.takeIf { it.isConnected }?.let {
+            it.remoteMediaClient?.stop()
+            castContext?.sessionManager?.endCurrentSession(true)
+        }
         chromecast?.let {
             chromecast = null
             player.stop()
@@ -620,7 +624,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun seekBy(delta: Long) {
-        seekTo((if (dlna != null) time else player.time) + delta)
+        seekTo((if (dlna != null || castSession?.isConnected == true) time else player.time) + delta)
         showHint((if (delta > 0) "+" else "−") + abs(delta / 1000) + " s")
     }
 
@@ -1139,7 +1143,7 @@ class MainActivity : AppCompatActivity() {
             server?.stop()
         }
         updateCastUi()
-        if (chromecast == null) CastBridge.end(this)
+        if (chromecast == null && castSession == null) CastBridge.end(this)
         Log.i("Plyra", "dlna-stopped")
         if (resumeLocal) uri?.let { open(it, time, name) }
     }
