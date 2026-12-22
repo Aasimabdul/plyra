@@ -264,6 +264,12 @@ class MainActivity : AppCompatActivity() {
             showControls(true)
             return
         }
+        if (castSession?.isConnected == true) {
+            binding.buffering.visibility = View.GONE
+            castCurrentMedia()
+            showControls(true)
+            return
+        }
         File(cacheDir, "external").deleteRecursively()
         val media = try {
             when (target.scheme) {
