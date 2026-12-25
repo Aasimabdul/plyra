@@ -23,8 +23,8 @@ android {
         applicationId = "com.simbuild.plyra"
         minSdk = 23
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.2"
+        versionCode = 9
+        versionName = "1.0.3"
         resourceConfigurations += listOf("en")
     }
     buildFeatures { viewBinding = true }
@@ -70,4 +70,5 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
+    implementation("androidx.mediarouter:mediarouter:1.7.0")
 }

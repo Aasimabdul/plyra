@@ -1,3 +1,16 @@
+# Plyra 1.0.3
+
+## Changes in 1.0.3
+- One tap on Cast now lists Chromecast and DLNA devices together. Before, DLNA was hidden behind a long press.
+- The phone stops playing when a Chromecast takes over, and resumes from the same position when casting ends.
+- "This device" now disconnects a Chromecast.
+
+## Validation
+- DLNA is tested on the CI emulator against a mock renderer. Chromecast and real TVs still need testing on a real network.
+- Without repository signing secrets the APK uses a temporary debug key: uninstall the previous version first.
+
+---
+
 # Plyra 1.0.2
 
 ## Changes in 1.0.2

@@ -3,6 +3,7 @@ package com.simbuild.plyra
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.BroadcastReceiver
+import androidx.mediarouter.media.MediaRouter
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -45,7 +46,6 @@ import org.videolan.libvlc.RendererItem
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaStatus
-import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -91,6 +91,7 @@ class MainActivity : AppCompatActivity() {
     private var chromecast: RendererItem? = null
     private var chromecastName = ""
     private var castContext: CastContext? = null
+    private var routeCallback: MediaRouter.Callback? = null
     private var castSession: CastSession? = null
     private var castSessionListener: SessionManagerListener<CastSession>? = null
     private var castServer: LocalMediaServer? = null
@@ -537,7 +538,7 @@ class MainActivity : AppCompatActivity() {
             togglePlay()
             scheduleHide()
         }
-        binding.cast.setOnLongClickListener { castMenu(); true }
+        binding.cast.setOnClickListener { castMenu() }
         binding.rewind.setOnClickListener { seekBy(-store.seekSeconds * 1000L) }
         binding.forward.setOnClickListener { seekBy(store.seekSeconds * 1000L) }
         binding.previous.setOnClickListener { step(-1) }
@@ -950,11 +951,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Initialise the official Google Cast SDK and native device picker. */
+    /** Initialise the Google Cast SDK. Its devices are listed in Plyra's own cast menu, next to DLNA. */
     private fun setupGoogleCast() {
         val context = runCatching { CastContext.getSharedInstance(this) }.getOrElse { Log.w("Plyra", "google-cast-init-failed", it); return }
         castContext = context
-        CastButtonFactory.setUpMediaRouteButton(applicationContext, binding.cast)
         val listener = object : SessionManagerListener<CastSession> {
             override fun onSessionStarting(session: CastSession) = Unit
             override fun onSessionStarted(session: CastSession, sessionId: String) { castSession = session; chromecastName = session.castDevice?.friendlyName.orEmpty(); updateCastUi(); castCurrentMedia() }
@@ -1004,6 +1004,9 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     castRemoteCallback = callback
+                    player.stop()
+                    closeDescriptor()
+                    binding.buffering.visibility = View.GONE
                     remote.registerCallback(callback)
                     remote.load(info, com.google.android.gms.cast.MediaLoadOptions.Builder().setAutoplay(true).setPlayPosition(startPosition).build())
                     updateCastUi()
@@ -1022,11 +1025,16 @@ class MainActivity : AppCompatActivity() {
         castServer?.stop()
         castServer = null
         updateCastUi()
-        if (dlna == null) CastBridge.end(this)
+        if (dlna != null) return
+        CastBridge.end(this)
+        // Carry on here from where the receiver stopped, but never start playing behind the user's back.
+        if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            uri?.let { open(it, time, name) }
+        }
     }
     // ---- Casting -------------------------------------------------------------------------------
 
-    /** Chromecast devices (found by libVLC) and DLNA renderers (found by Plyra). Nothing is listed unless it answers. */
+    /** One list, as in PLAYit: Chromecast devices (Google Cast) and DLNA renderers (Plyra's own search). */
     private fun castMenu() {
         stopDiscovery()
         handler.removeCallbacks(hideControls)
@@ -1036,13 +1044,35 @@ class MainActivity : AppCompatActivity() {
             this, "Cast to…", "Looking for devices on this network…",
             items = listOf(
                 SheetItem("This device", R.drawable.ic_play, checked = !isCasting()) {
-                    if (dlna != null) stopDlna(resumeLocal = true) else castTo(null)
+                    if (dlna != null) stopDlna(resumeLocal = true)
+                    else if (castSession?.isConnected == true) castContext?.sessionManager?.endCurrentSession(true)
                 },
                 SheetItem("Add DLNA device by address…", R.drawable.ic_add) { addDlnaByAddress() }
             ),
             buttons = listOf(SheetButton("Cancel"))
         )
         castSearch = true
+        var chromecasts = 0
+        castContext?.mergedSelector?.let { selector ->
+            val router = MediaRouter.getInstance(this)
+            val listed = HashSet<String>()
+            fun offer(route: MediaRouter.RouteInfo) {
+                if (route.isDefault || !route.isEnabled || !route.matchesSelector(selector) || !listed.add(route.id)) return
+                chromecasts++
+                sheet.add(SheetItem(route.name + " (Chromecast)", R.drawable.ic_cast, checked = route.isSelected) {
+                    stopDiscovery()
+                    if (dlna != null) stopDlna(resumeLocal = true)
+                    route.select()
+                })
+            }
+            val callback = object : MediaRouter.Callback() {
+                override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = offer(route)
+                override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) = offer(route)
+            }
+            routeCallback = callback
+            router.addCallback(selector, callback, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY)
+            router.routes.forEach { offer(it) }
+        }
         val discoveredLocations = java.util.Collections.synchronizedSet(java.util.HashSet<String>())
         Thread({
             Dlna.discover(20_000, { !castSearch }) { renderer ->
@@ -1062,8 +1092,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             runOnUiThread {
-                if (castSearch && discoveredLocations.isEmpty() && !isFinishing && !isDestroyed) {
-                    sheet.setMessage("No DLNA devices found. Check that both devices are on the same Wi-Fi, or add a device by address.")
+                if (castSearch && discoveredLocations.isEmpty() && chromecasts == 0 && !isFinishing && !isDestroyed) {
+                    sheet.setMessage("No Chromecast or DLNA devices found. Check that both devices are on the same Wi-Fi, or add a device by address.")
                 }
             }
         }, "plyra-dlna-search").apply { isDaemon = true }.start()
@@ -1093,6 +1123,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         player.setRenderer(null)
+        if (castSession?.isConnected == true) castContext?.sessionManager?.endCurrentSession(true)
         dlna = DlnaController(renderer)
         dlnaName = renderer.name
         dlnaStarted = false
@@ -1180,6 +1211,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopDiscovery() {
         castSearch = false
+        routeCallback?.let { MediaRouter.getInstance(this).removeCallback(it) }
+        routeCallback = null
         discoverer?.setEventListener(null)
         discoverer?.stop()
         discoverer = null
