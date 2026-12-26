@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(PlyraDesktop VERSION 1.0.3 LANGUAGES CXX)
+project(PlyraDesktop VERSION 1.0.4 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
@@ -8,6 +8,10 @@ find_library(LIBVLC_LIBRARY NAMES vlc libvlc REQUIRED)
 set(CMAKE_AUTOMOC ON)
 # WIN32: a normal windowed program, no console.
 add_executable(plyra WIN32 main.cpp)
+if(WIN32)
+    enable_language(RC)
+    target_sources(plyra PRIVATE packaging/plyra.rc)
+endif()
 target_include_directories(plyra PRIVATE ${LIBVLC_INCLUDE_DIR})
 target_link_libraries(plyra PRIVATE Qt6::Widgets ${LIBVLC_LIBRARY})
 

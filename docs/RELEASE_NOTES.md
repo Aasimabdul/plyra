@@ -1,3 +1,16 @@
+# Plyra 1.0.4
+
+## Changes in 1.0.4
+- Windows: a Setup.exe installer with Start menu entry, optional desktop shortcut and uninstaller. The portable zip is still provided.
+- Windows: plyra.exe now has the Plyra icon.
+
+## Validation
+- CI installs the Setup.exe silently, plays a test file with the installed copy and uninstalls it. It has not been tried on a physical PC.
+- The installer is not code-signed, so Windows SmartScreen may warn: choose "More info", then "Run anyway".
+- Casting is available on Android only.
+
+---
+
 # Plyra 1.0.3
 
 ## Changes in 1.0.3

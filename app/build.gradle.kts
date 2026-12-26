@@ -23,8 +23,8 @@ android {
         applicationId = "com.simbuild.plyra"
         minSdk = 23
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.3"
+        versionCode = 10
+        versionName = "1.0.4"
         resourceConfigurations += listOf("en")
     }
     buildFeatures { viewBinding = true }
