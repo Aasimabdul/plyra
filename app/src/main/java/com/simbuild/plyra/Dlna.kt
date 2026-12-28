@@ -160,8 +160,20 @@ object Dlna {
     fun discover(durationMs: Long, cancelled: () -> Boolean, onFound: (DlnaRenderer) -> Unit) {
         val seen = HashSet<String>()
         try {
+            // Android can have Wi-Fi, mobile data, VPN and virtual interfaces active together.
+            // SSDP must leave through the same LAN interface that can reach the TV, not an arbitrary route.
+            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                .filter { runCatching { it.isUp && !it.isLoopback }.getOrDefault(false) }
+            val lan = interfaces.firstOrNull { it.name.startsWith("wlan") }
+                ?: interfaces.firstOrNull { it.name.startsWith("wifi") }
+                ?: interfaces.firstOrNull { net ->
+                    net.inetAddresses.toList().filterIsInstance<Inet4Address>().any { it.isSiteLocalAddress }
+                }
+                ?: throw IOException("No active network interface")
             MulticastSocket(null).use { socket ->
                 socket.bind(InetSocketAddress(0))
+                socket.networkInterface = lan
+                socket.timeToLive = 2
                 socket.soTimeout = 700
                 val group = InetAddress.getByName("239.255.255.250")
                 val end = System.currentTimeMillis() + durationMs
