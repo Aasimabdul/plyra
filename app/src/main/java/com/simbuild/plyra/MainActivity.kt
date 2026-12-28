@@ -1047,7 +1047,6 @@ class MainActivity : AppCompatActivity() {
                     if (dlna != null) stopDlna(resumeLocal = true)
                     else if (castSession?.isConnected == true) castContext?.sessionManager?.endCurrentSession(true)
                 },
-                SheetItem("Add DLNA device by address…", R.drawable.ic_add) { addDlnaByAddress() }
             ),
             buttons = listOf(SheetButton("Cancel"))
         )
@@ -1098,20 +1097,6 @@ class MainActivity : AppCompatActivity() {
             }
         }, "plyra-dlna-search").apply { isDaemon = true }.start()
         sheet.show().dialog.setOnDismissListener { handler.post { stopDiscovery() } }
-    }
-
-    private fun addDlnaByAddress() {
-        prompt("DLNA device address", "http://192.168.1.20:8200/rootDesc.xml", "http://") { address ->
-            showHint("Contacting the device…")
-            worker.execute {
-                val result = runCatching { Dlna.describe(address) ?: error("This is not a media renderer") }
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    result.onSuccess { startDlna(it) }
-                    result.onFailure { toast(it.message ?: "Could not reach the device") }
-                }
-            }
-        }
     }
 
     // ---- DLNA ----------------------------------------------------------------------------------
