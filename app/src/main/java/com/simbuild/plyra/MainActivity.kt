@@ -1092,7 +1092,7 @@ class MainActivity : AppCompatActivity() {
             }
             runOnUiThread {
                 if (castSearch && discoveredLocations.isEmpty() && chromecasts == 0 && !isFinishing && !isDestroyed) {
-                    sheet.setMessage("No Chromecast or DLNA devices found. Check that both devices are on the same Wi-Fi, or add a device by address.")
+                    sheet.setMessage("No Chromecast or DLNA devices found. Check that both devices are on the same Wi-Fi.")
                 }
             }
         }, "plyra-dlna-search").apply { isDaemon = true }.start()
