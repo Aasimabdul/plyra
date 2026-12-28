@@ -1,3 +1,17 @@
+# Plyra 1.0.5
+
+## Changes in 1.0.5
+- Casting device selection is automatic: removed the manual DLNA HTTP-address prompt from the Cast menu.
+- Samsung and other DLNA/UPnP TVs should be selected from the discovered device list; HTTP streaming URLs remain internal to local-file casting and are not requested from the user.
+- Chromecast and DLNA remain separate discovery/playback paths in the same Cast list.
+
+## Validation
+- CI must pass for the release to publish.
+- Real Samsung TV/DLNA and Chromecast playback still require testing on a physical network.
+- If the APK is signed with a temporary debug key, uninstall the previous build before installing this release.
+
+---
+
 # Plyra 1.0.4
 
 ## Changes in 1.0.4
