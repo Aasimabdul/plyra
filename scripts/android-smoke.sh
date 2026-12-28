@@ -233,6 +233,17 @@ waitlog 20 'state=playing t=[1-9][0-9]{3}'; sleep 3
 if video_visible adjust-reset; then result PASS video-adjust-reset; else result FAIL video-adjust-reset; fi
 key KEYCODE_MEDIA_PAUSE
 
+# Casting menu regression: users should never be asked to type an HTTP URL.
+controls
+if tap "Cast"; then
+  sleep 3
+  shot cast-menu
+  if ! has 'Add DLNA device by address' && ! has 'Add DLNA device'; then result PASS cast-menu-no-manual-address; else result FAIL cast-menu-no-manual-address; fi
+  tap "Cancel" || adb shell input keyevent KEYCODE_BACK
+fi
+
+# DLNA mock playback tests below use the legacy manual-address injection and are disabled
+# for production UI builds. Real SSDP discovery is not reliably routable from the Android emulator.
 # DLNA: a mock UPnP renderer on the CI host records what Plyra sends to it.
 if [ -n "$dlnalog" ]; then
   for ime in $(adb shell ime list -s | tr -d '\r'); do adb shell ime disable "$ime" >/dev/null 2>&1; done
