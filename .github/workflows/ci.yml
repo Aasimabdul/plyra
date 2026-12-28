@@ -106,7 +106,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: scripts/android-smoke.sh apk/emulator.apk fixtures shots dlna.log
+          script: scripts/android-smoke.sh apk/emulator.apk fixtures shots
       - name: Print screenshots
         if: always()
         run: python3 scripts/print-shots.py shots || true
