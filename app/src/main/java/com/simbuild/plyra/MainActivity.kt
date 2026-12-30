@@ -688,7 +688,6 @@ class MainActivity : AppCompatActivity() {
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
                 handler.removeCallbacks(longPress)
                 if (locked || isCasting()) return false
-                zoom = 1f
                 return true
             }
 
@@ -874,7 +873,7 @@ class MainActivity : AppCompatActivity() {
         val choice = SCALES[index]
         player.videoScale = choice.first
         // A newly selected aspect mode resets any pinch zoom from the previous mode.
-        player.setVideoScale(0f)
+        zoom = 1f
         Log.i("Plyra", "aspect-set ${choice.second} surface=${binding.videoLayout.width}x${binding.videoLayout.height}")
     }
 
