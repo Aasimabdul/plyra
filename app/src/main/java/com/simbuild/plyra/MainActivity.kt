@@ -99,6 +99,7 @@ class MainActivity : AppCompatActivity() {
     private var castRemoteCallback: RemoteMediaClient.Callback? = null
     @Volatile private var castSearch = false
     private var equalizer: MediaPlayer.Equalizer? = null
+    private var pinchZoom = 1f
 
     private val hideControls = Runnable { if (::player.isInitialized && isPlayingNow()) showControls(false) }
     private val sleepTimer = Runnable {
@@ -672,7 +673,6 @@ class MainActivity : AppCompatActivity() {
         var holdingForSpeed = false
         var longPressFired = false
         var originalRate = 1f
-        var zoom = 1f
 
         val longPress = Runnable {
             if (!locked && !holdingForSpeed && !isCasting() && ::player.isInitialized && player.isPlaying) {
@@ -693,14 +693,14 @@ class MainActivity : AppCompatActivity() {
 
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 if (locked || !::player.isInitialized || player.isReleased) return false
-                zoom = (zoom * detector.scaleFactor).coerceIn(1f, 3f)
-                player.setVideoScale(zoom)
-                showHint("Zoom ${(zoom * 100).toInt()}%")
+                pinchZoom = (pinchZoom * detector.scaleFactor).coerceIn(1f, 3f)
+                player.setVideoScale(pinchZoom)
+                showHint("Zoom ${(pinchZoom * 100).toInt()}%")
                 return true
             }
 
             override fun onScaleEnd(detector: ScaleGestureDetector) {
-                showHint("Zoom ${(zoom * 100).toInt()}%")
+                showHint("Zoom ${(pinchZoom * 100).toInt()}%")
             }
         })
 
@@ -873,7 +873,7 @@ class MainActivity : AppCompatActivity() {
         val choice = SCALES[index]
         player.videoScale = choice.first
         // A newly selected aspect mode resets any pinch zoom from the previous mode.
-        zoom = 1f
+        pinchZoom = 1f
         Log.i("Plyra", "aspect-set ${choice.second} surface=${binding.videoLayout.width}x${binding.videoLayout.height}")
     }
 
