@@ -694,7 +694,7 @@ class MainActivity : AppCompatActivity() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 if (locked || !::player.isInitialized || player.isReleased) return false
                 pinchZoom = (pinchZoom * detector.scaleFactor).coerceIn(1f, 3f)
-                player.setVideoScale(pinchZoom)
+                player.scale = pinchZoom
                 showHint("Zoom ${(pinchZoom * 100).toInt()}%")
                 return true
             }
