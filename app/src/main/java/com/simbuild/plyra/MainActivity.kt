@@ -24,6 +24,7 @@ import android.os.SystemClock
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.GestureDetector
+import android.view.ScaleGestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -668,6 +669,42 @@ class MainActivity : AppCompatActivity() {
         var startVolume = 0
         var startBrightness = 0.5f
         var seekTarget = 0L
+        var holdingForSpeed = false
+        var longPressFired = false
+        var originalRate = 1f
+        var zoom = 1f
+
+        val longPress = Runnable {
+            if (!locked && !holdingForSpeed && !isCasting() && ::player.isInitialized && player.isPlaying) {
+                holdingForSpeed = true
+                longPressFired = true
+                originalRate = player.rate
+                player.rate = 2f
+                showHint("2× speed")
+            }
+        }
+
+        val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                handler.removeCallbacks(longPress)
+                if (locked || isCasting()) return false
+                zoom = 1f
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                if (locked || !::player.isInitialized || player.isReleased) return false
+                zoom = (zoom * detector.scaleFactor).coerceIn(1f, 3f)
+                player.setVideoScale(zoom)
+                showHint("Zoom ${(zoom * 100).toInt()}%")
+                return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                showHint("Zoom ${(zoom * 100).toInt()}%")
+            }
+        })
+
         val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean {
                 mode = 0
@@ -677,13 +714,14 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (longPressFired) return true
                 if (locked) binding.unlock.visibility = if (binding.unlock.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 else showControls(binding.controls.visibility != View.VISIBLE)
                 return true
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (locked) return true
+                if (locked || longPressFired) return true
                 val width = binding.gestureArea.width
                 when {
                     e.x < width / 3f -> seekBy(-store.seekSeconds * 1000L)
@@ -694,11 +732,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
-                if (locked || e1 == null) return true
+                if (locked || e1 == null || scaleDetector.isInProgress || holdingForSpeed) return true
                 val dx = e2.x - e1.x
                 val dy = e1.y - e2.y
                 val view = binding.gestureArea
-                // Leave the screen edges to the system's back and notification gestures.
                 val margin = 32 * resources.displayMetrics.density
                 if (e1.x < margin || e1.x > view.width - margin || e1.y < margin || e1.y > view.height - margin) return true
                 if (mode == 0) mode = if (abs(dx) > abs(dy)) 1 else if (e1.x < view.width / 2f) 2 else 3
@@ -723,9 +760,27 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
         })
+
         binding.gestureArea.setOnTouchListener { _, event ->
-            detector.onTouchEvent(event)
-            if (event.actionMasked == MotionEvent.ACTION_UP && mode == 1) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    longPressFired = false
+                    handler.removeCallbacks(longPress)
+                    if (!locked && !isCasting()) handler.postDelayed(longPress, 450)
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> handler.removeCallbacks(longPress)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPress)
+                    if (holdingForSpeed) {
+                        holdingForSpeed = false
+                        player.rate = originalRate
+                        showHint("Playback speed restored")
+                    }
+                }
+            }
+            scaleDetector.onTouchEvent(event)
+            if (!scaleDetector.isInProgress && event.pointerCount == 1) detector.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP && mode == 1 && !longPressFired) {
                 seekTo(seekTarget)
                 mode = 0
             }
@@ -755,23 +810,33 @@ class MainActivity : AppCompatActivity() {
 
     private fun subtitleMenu() {
         val tracks = player.spuTracks?.toList().orEmpty()
-        val names = tracks.map { it.name ?: "Subtitle ${it.id}" }
-        val labels = names + "Load subtitle file…" + "Download from OpenSubtitles…" + "Search the web…" + "Subtitle delay…"
-        list("Subtitles", labels, tracks.indexOfFirst { it.id == player.spuTrack }) { index ->
-            when (index - tracks.size) {
-                0 -> subtitlePicker.launch(arrayOf("*/*"))
-                1 -> downloadSubtitles()
-                2 -> startActivity(
+        val labels = listOf("Off") + tracks.map { it.name ?: "Subtitle ${it.id}" } +
+            listOf("Load subtitle file…", "Download from OpenSubtitles…", "Search the web…", "Subtitle delay…")
+        val checked = if (player.spuTrack == -1) 0 else tracks.indexOfFirst { it.id == player.spuTrack }.let { if (it >= 0) it + 1 else -1 }
+        list("Subtitles", labels, checked) { index ->
+            when {
+                index == 0 -> {
+                    if (player.setSpuTrack(-1)) {
+                        savedSubtitle = -1
+                        showHint("Subtitles off")
+                    } else toast("Could not disable subtitles")
+                }
+                index <= tracks.size -> {
+                    val track = tracks[index - 1]
+                    if (player.setSpuTrack(track.id)) {
+                        savedSubtitle = track.id
+                        logState("subtitle-selected id=${track.id} current=${player.spuTrack}")
+                    } else toast("Could not switch subtitle")
+                }
+                index == tracks.size + 1 -> subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "application/octet-stream", "*/*"))
+                index == tracks.size + 2 -> downloadSubtitles()
+                index == tracks.size + 3 -> startActivity(
                     Intent(this, WebActivity::class.java).putExtra(
                         "start_url",
                         "https://www.opensubtitles.com/en/search-all/q/" + URLEncoder.encode(name.substringBeforeLast('.'), "UTF-8")
                     )
                 )
-                3 -> delayDialog("Subtitle delay", player.spuDelay) { player.setSpuDelay(it) }
-                else -> if (player.setSpuTrack(tracks[index].id)) {
-                    savedSubtitle = tracks[index].id
-                    logState("subtitle-selected id=${tracks[index].id} current=${player.spuTrack}")
-                } else toast("Could not switch subtitle")
+                else -> delayDialog("Subtitle delay", player.spuDelay) { player.setSpuDelay(it) }
             }
         }
     }
@@ -804,9 +869,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyScale() {
-        val choice = SCALES[store.scale.coerceIn(0, SCALES.size - 1)]
+        val index = store.scale.coerceIn(0, SCALES.size - 1)
+        store.scale = index
+        val choice = SCALES[index]
         player.videoScale = choice.first
-        Log.i("Plyra", "aspect-set ${choice.second}")
+        // A newly selected aspect mode resets any pinch zoom from the previous mode.
+        player.setVideoScale(0f)
+        Log.i("Plyra", "aspect-set ${choice.second} surface=${binding.videoLayout.width}x${binding.videoLayout.height}")
     }
 
     private fun applyEqualizer() {
@@ -1299,7 +1368,8 @@ class MainActivity : AppCompatActivity() {
             "Reverse portrait" to ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
         )
         private val SCALES = listOf(
-            MediaPlayer.ScaleType.SURFACE_BEST_FIT to "Fit",
+            // BEST_FIT uses the available video surface dimensions and preserves the source aspect ratio.
+            MediaPlayer.ScaleType.SURFACE_BEST_FIT to "Auto (best fit)",
             MediaPlayer.ScaleType.SURFACE_FIT_SCREEN to "Crop to screen",
             MediaPlayer.ScaleType.SURFACE_FILL to "Stretch",
             MediaPlayer.ScaleType.SURFACE_16_9 to "16:9",
