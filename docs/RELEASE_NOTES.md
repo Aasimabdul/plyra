@@ -1,3 +1,18 @@
+# Plyra 1.0.6
+
+## Changes in 1.0.6
+- Long-press the video to temporarily play at 2× speed; releasing restores the previously selected speed.
+- Added two-finger pinch zoom (up to 3×). Selecting another aspect mode resets pinch zoom.
+- Added **Auto (best fit)** as the default aspect mode. It uses VLC's best-fit scaling against the available video surface while preserving the video's aspect ratio; Crop, Stretch, 16:9, 4:3 and Original size remain available.
+- Improved subtitle management with an explicit **Off** option, clear track selection, and external subtitle loading.
+
+## Validation
+- CI must pass before the tag/release is published.
+- Pinch gestures, long-press timing, subtitle rendering and aspect modes still need physical-device validation.
+- If the APK is signed with a temporary debug key, uninstall the previous build before installing this release.
+
+---
+
 # Plyra 1.0.5
 
 ## Changes in 1.0.5
